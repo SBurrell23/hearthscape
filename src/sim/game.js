@@ -416,7 +416,7 @@ export class Game {
   /** { do, x, z, text, ... } for whatever is tracked. */
   guide(t = this.track) {
     let g = null
-    if (t.kind === 'task') g = this.taskNext(TASK[t.id]); else if (t.kind === 'skill') g = this.train(t.id, 99); else if (t.kind === 'recipe') g = this.recipeNext(t.id)
+    if (t.kind === 'task') g = this.taskNext(TASK[t.id]); else if (t.kind === 'skill') g = this.train(t.id, 99); else if (t.kind === 'recipe') g = this.recipeNext(t.id); else if (t.kind === 'item') g = this.findItem(t.id, Infinity, 1)
     if (t.kind === 'story') { const s = STORY[this.f.step]; g = s ? this.storyNext(s) : null }
     return g
   }
@@ -494,14 +494,16 @@ export class Game {
   }
   /** Notes on a gathering job what it is for, so you can stop when you have it. The innermost reason wins. */
   needing(q, need) { return q?.do === 'gather' && !q.need ? { ...q, need } : q }
+  /** Can the guide lead you to this out in the world, in a land you have reached? */
+  canSeek(id) { return !RECIPES[id] && ['material', 'raw food', 'part'].includes(ITEMS[id]?.kind) && (SOURCES[id] ?? []).some((s) => (s.node ? NODES[s.node] : MOBS[s.mob]).zone <= this.reachZone) }
   needItem(id, n, depth) { const q = this.needing(this.findItem(id, n, depth), { item: id, n }); return depth ? q : this.inFull(q, { [id]: n }) }
   findItem(id, n, depth) {
-    const short = n - this.count(id); if (short <= 0) return null; if (depth > 14) return null
+    const short = n === Infinity ? 0 : n - this.count(id); if (n !== Infinity && short <= 0) return null; if (depth > 14) return null // Infinity: just show the way, for as long as you like
     if (RECIPES[id]) return this.make(id, Math.ceil(short / RECIPES[id].n), depth + 1)
     if (id === 'gold') { const q = n - this.p.gold > 25 && this.paidWork(); if (q) return { ...q, many: 0, text: `Earn ${short} more gold with a quest. ${q.text}` }; const best = Object.values(NODES).filter((d) => d.kind === 'folk' && d.zone <= this.reachZone && d.level <= this.lv('thieving')).sort((a, b) => b.zone - a.zone)[0]; return this.pickFrom(best.id, depth, id, short) }
     const src = SOURCES[id] ?? [], can = src.filter((s) => (s.node ? NODES[s.node].zone : MOBS[s.mob].zone) <= this.reachZone)
     const nodes = can.filter((s) => s.node && this.lv(NODES[s.node].skill) >= NODES[s.node].level); if (nodes.length) { let b = null, bd = 1e9; for (const s of nodes) { const q = this.nearest(s.node); if (q && this.eta(q) < bd) { bd = this.eta(q); b = s.node } } return this.pickFrom(b ?? nodes[0].node, depth, id, short) }
-    const mobs = can.filter((s) => s.mob).sort((a, b) => MOBS[a.mob].level - MOBS[b.mob].level); if (mobs.length) { const q = this.hunt((mobs.findLast((s) => MOBS[s.mob].level <= this.lv('combat') + 1 && !MOBS[s.mob].boss) ?? mobs[0]).mob); return q.do === 'fight' ? { ...q, item: id, many: short, text: `${q.text} for ${short} ${nameOf(id).toLowerCase()}` } : q }
+    const mobs = can.filter((s) => s.mob).sort((a, b) => MOBS[a.mob].level - MOBS[b.mob].level); if (mobs.length) { const q = this.hunt((mobs.findLast((s) => MOBS[s.mob].level <= this.lv('combat') + 1 && !MOBS[s.mob].boss) ?? mobs[0]).mob); return q.do === 'fight' ? { ...q, item: id, many: short, text: `${q.text} for ${short ? short + ' ' : ''}${nameOf(id).toLowerCase()}` } : q }
     if (can.length) return this.pickFrom(can[0].node, depth, id, short); return { do: 'none', x: this.p.x, z: this.p.z, text: `${nameOf(id)} is found in a later zone` }
   }
   /** A quest worth doing for the money: one you have, or one somebody near is waiting to give you, that you are already good enough for. */
