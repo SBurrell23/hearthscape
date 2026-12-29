@@ -1,0 +1,3 @@
+// Frame cost in each town: node tools/shoot.mjs tools/shots/speed.mjs
+import { start, jump, wait } from './lib.mjs'
+export default async (page) => { await start(page); for (const z of [1, 2, 4, 6, 7]) { await jump(page, z, { zoom: 8.7 }); await wait(1500); console.log('town', z, await page.evaluate(async () => { let n = 0; const t = performance.now(), f = []; let l = t; while (performance.now() - t < 2500) { await new Promise(requestAnimationFrame); const q = performance.now(); f.push(q - l); l = q; n++ } f.sort((a, b) => a - b); const i = __hearth.view.renderer.info.render; return `${(n / 2.5).toFixed(0)} fps, slowest 1% ${f[(f.length * 0.99) | 0].toFixed(0)} ms, ${i.calls} calls, ${i.triangles} triangles` })) } }
