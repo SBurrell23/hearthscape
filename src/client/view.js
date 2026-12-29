@@ -4,7 +4,8 @@ import { veil } from './veil.js'
 import { SPELL } from './strike.js'
 import * as THREE from 'three'
 import { spawn, partsOf, shared, sizeOf, has } from './assets.js'
-import { terrainChunk, waterChunk, waterLight, groundColor, CHUNK, LOOK } from './terrain.js'
+import { terrainChunk, groundColor, CHUNK, LOOK } from './terrain.js'
+import { waterChunk, waterLight } from './water.js'
 import { shadeMap, Feet } from './ground.js'
 import { Rig, arrow } from './rig.js'
 import { warning, warn } from './warning.js'
@@ -180,8 +181,8 @@ export class View {
   light(dt) {
     const L = LOOK[this.game.zone], l = this.look, k = Math.min(1, dt * 1.2), { at: day, night: n } = clock(this.game.time); this.night = n
     l.sun.lerp((L.cs ??= C(L.sun)), k); l.sky.lerp((L.ck ??= C(L.sky)), k); l.low.lerp((L.cl ??= C(L.low)), k); l.shine += (L.shine - l.shine) * k; l.fill += (L.fill - l.fill) * k
-    this.sun.color.copy(l.sun).lerp((this.moon ??= C('#8a9cff')), n * 0.8); this.sun.intensity = l.shine * (1 - 0.55 * n); this.hemi.color.copy(l.sky).lerp((this.nsky ??= C('#7a86dc')), n * 0.75); this.hemi.groundColor.copy(l.low); this.hemi.intensity = l.fill * (1 - 0.12 * n); this.lamp.intensity = 14 * n; waterLight(1 - 0.45 * n)
-    const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.fp ? 32 : this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()
+    this.sun.color.copy(l.sun).lerp((this.moon ??= C('#8a9cff')), n * 0.8); this.sun.intensity = l.shine * (1 - 0.55 * n); this.hemi.color.copy(l.sky).lerp((this.nsky ??= C('#7a86dc')), n * 0.75); this.hemi.groundColor.copy(l.low); this.hemi.intensity = l.fill * (1 - 0.12 * n); this.lamp.intensity = 14 * n;
+    const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.fp ? 32 : this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); waterLight(1 - 0.45 * n, V2, S.color, this.hemi.color); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()
   }
   /** Stepping through a portal: it closes over the screen, holds while the new land is put in place, then opens. Returns how far to lean in. */
   warping(dt) {

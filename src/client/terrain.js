@@ -15,7 +15,7 @@ export const LOOK = [null,
   { g: ['#d6e4ee', '#f2f7fb', '#b4c8da'], dirt: '#a9b3c2', rock: '#6c7a90', water: ['#b8ecff', '#4286b8'], sun: '#fff6ee', sky: '#d6e8fa', low: '#8096b4', shine: 2.35, fill: 1.35, fx: 'snow' },
   { g: ['#463e44', '#5c5054', '#342e36'], dirt: '#76655e', rock: '#2a252c', water: ['#ffb43a', '#d8380f'], sun: '#ffc4a0', sky: '#d49a98', low: '#54262a', shine: 2.7, fill: 1.4, fx: 'embers', lava: 1 },
 ]
-const P = LOOK.map((l) => l && { g: l.g.map(C), dirt: C(l.dirt), rock: C(l.rock), near: C(l.water[0]), deep: C(l.water[1]), sand: C(l.dirt).lerp(C('#efe0b8'), 0.35) })
+const P = LOOK.map((l) => l && { g: l.g.map(C), dirt: C(l.dirt), rock: C(l.rock), deep: C(l.water[1]), sand: C(l.dirt).lerp(C('#efe0b8'), 0.35) })
 /** Zone at a point with a ragged edge, so borders look grown rather than cut. */
 const zoneSoft = (x, z) => zoneAt(x + (noise2(x * 0.6, z * 0.6) - 0.5) * 6, z + (noise2(x * 0.6 + 40, z * 0.6) - 0.5) * 6)
 /** How grassy and how rippled the ground of each land is. */
@@ -58,31 +58,3 @@ export function terrainChunk(cx, cz) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('earth', new THREE.BufferAttribute(ear, 4)); g.setAttribute('kind', new THREE.BufferAttribute(kin, 2))
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = H.some((h) => h > 3.5); return m
 }
-let wat
-export function waterChunk(cx, cz) {
-  const X = cx * CHUNK, Z = cz * CHUNK, g = new THREE.PlaneGeometry(CHUNK, CHUNK, CHUNK, CHUNK).rotateX(-Math.PI / 2).translate(X + CHUNK / 2, WATER, Z + CHUNK / 2), p = g.attributes.position, n = p.count, dep = new Float32Array(n), near = new Float32Array(n * 3), deep = new Float32Array(n * 3), lava = new Float32Array(n); let wet = false
-  for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i), zn = zoneAt(x, z), sea = smooth(-1.7, -2.4, height(x, z)); dep[i] = WATER - height(x, z); if (dep[i] > -0.2) wet = true; const a = P[zn].near.clone(), b = P[zn].deep.clone().lerp(C('#173a6a'), sea * (LOOK[zn].lava ? 0 : 1)); near.set([a.r, a.g, a.b], i * 3); deep.set([b.r, b.g, b.b], i * 3); lava[i] = LOOK[zn].lava ? 1 : 0 }
-  if (!wet) { g.dispose(); return null }
-  g.setAttribute('depth', new THREE.BufferAttribute(dep, 1)); g.setAttribute('near', new THREE.BufferAttribute(near, 3)); g.setAttribute('deep', new THREE.BufferAttribute(deep, 3)); g.setAttribute('lava', new THREE.BufferAttribute(lava, 1))
-  wat ??= new THREE.ShaderMaterial({
-    transparent: true, fog: true, depthWrite: false, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { light: { value: 1 } }]),
-    vertexShader: `uniform float uTime; attribute float depth, lava; attribute vec3 near, deep; varying float vD, vL; varying vec3 vN, vP, vW;
-      #include <fog_pars_vertex>
-      void main(){ vec3 q=position; vD=depth; vL=lava; vN=near; vP=deep; q.y+=(sin(q.x*1.3+uTime*1.1)+cos(q.z*1.6+uTime*.9))*.03; vW=q; vec4 mvPosition=viewMatrix*vec4(q,1.); gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `uniform float light; varying float vD, vL; varying vec3 vN, vP, vW;
-      #include <common>
-      #include <fog_pars_fragment>
-      void main(){ if(vD<-.12) discard; float a=sin(vW.x*1.1+uTime*.5+sin(vW.z*.9+uTime*.3)*1.4), b=cos(vW.z*1.3-uTime*.4+sin(vW.x*.7)*1.2), f=floor((a*b*.5+.5)*4.)/4.;
-        vec3 c=mix(vN,vP,smoothstep(0.,1.2,vD)); c=mix(c, c*1.25+.04, smoothstep(.6,.76,f)*.6);
-        float w=vD*9.+sin(vW.x*2.+uTime*.6)*.35+cos(vW.z*2.3-uTime*.5)*.35-uTime*.7, foam=smoothstep(.14,.0,vD)+smoothstep(.75,.95,sin(w))*smoothstep(.45,.05,vD)*.6;
-        c=mix(c, mix(vec3(.9,.98,.96), vec3(1.,.95,.6), vL), clamp(foam,0.,.8)); c*=mix(light, 1.15, vL);
-        gl_FragColor=vec4(c, mix(mix(.62,.95,smoothstep(0.,.9,vD)),1.,vL));
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  })
-  const m = new THREE.Mesh(g, wat); m.renderOrder = 1; m.frustumCulled = false; return m
-}
-export const waterLight = (v) => { if (wat) wat.uniforms.light.value = v }
