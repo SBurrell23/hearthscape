@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { spawn } from './assets.js'
+import { Cape } from './cape.js'
 import { at, CHOP, CUTS, CAST, SPELL, sweep, charge } from './strike.js'
 const THIGH = 0.4, SHIN = 0.36, LEG = THIGH + SHIN
 /** Hip and knee angles that put the ankle z ahead of the hip with the hip lowered by c. */
@@ -26,7 +27,7 @@ export class Rig {
     if (id.startsWith('sword')) this.blade = new THREE.Box3().setFromObject(o.clone().rotateY(0)).getSize(V1).length() * 0.78; if (this.upright === 'staff') o.add((this.glow = charge(SPELL[+id.slice(5)] || '#ffffff')))
     this.j[bow ? 'foreL' : 'foreR'].add(o); this.held = o; this.grip = o.quaternion.clone(); this.wrist = 0; if (bow) { this.shaft = arrow('#d8c8a0'); o.add(this.shaft); this.cords = [0, 1].map(() => { const c = new THREE.Mesh((cordG ??= new THREE.CylinderGeometry(0.006, 0.006, 1, 4).translate(0, 0.5, 0)), (cordM ??= new THREE.MeshBasicMaterial({ color: '#f4ecd8' }))); o.add(c); return c }); const s = o.getObjectByName(o.name + '_string'); if (s) s.visible = false; const H = 0.42 + 0.03 * +id.slice(3), z = [3, 5, 7, 8].includes(+id.slice(3)) ? -0.05 : 0; this.nocks = [new THREE.Vector3(0, H, z), new THREE.Vector3(0, -H, z)] }
   }
-  cloak(model) { if (this.cloakId === model) return; this.cloakId = model; this.cape?.removeFromParent(); this.cape = null; if (model && this.j.torso) { this.cape = spawn(model); this.j.torso.add(this.cape) } }
+  cloak(model) { if (this.cloakId === model) return; this.cloakId = model; this.cape?.removeFromParent(); this.cape = null; if (model && this.j.torso) this.cape = new Cape(model, this) }
   /** What is being eaten, in the left hand: it shrinks with each of two bites and is gone before the hand comes down. */
   food(id, k) {
     if (this.foodId !== id) { this.foodId = id; this.snack?.removeFromParent(); this.snack = null; if (id && this.j.foreL) { const o = spawn('i_' + id); this.snackS = 0.2 / Math.max(0.2, ...new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).toArray()); o.position.set(0, -0.37, 0.05); this.j.foreL.add(o); this.snack = o } }
@@ -142,7 +143,6 @@ export class Rig {
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide * this.size - j.hips.position.x) * k
       // bows and staves stay upright whatever the arm is doing
       if (this.held && this.upright && !arms) { this.root.updateMatrixWorld(true); this.held.parent.getWorldQuaternion(Q2).invert(); this.root.getWorldQuaternion(Q); const aim = m === 'fight' && !s.moving, tilt = this.upright === 'bow' ? (aim ? 0 : 0.35) : 0.1 + (this.lean ?? 0) + 0.12 * w; Q2.multiply(Q).multiply(Q.setFromEuler(E.set(tilt, 0, this.upright === 'bow' && !aim ? 0.5 : 0))); this.held.quaternion.slerp(Q2, Math.min(1, dt * 20)); if (this.shaft) this.string(bow && !bow.off && bow.nock > 0.6 ? seg(bow.nock, 0.6, 1) : 0, !!bow && !bow.off && bow.nock > 0.88) } this.lean = 0
-      if (this.cape) { const f = 1 + 0.35 * w + Math.sin(T * 5 + ph) * 0.12 * w; this.cape.scale.z += (f - this.cape.scale.z) * k }
     } else {
       const b = this.since('bite'), lunge = b < 0.45 ? Math.sin((b / 0.45) * Math.PI) : 0, wind = s.wind ? 1 : 0
       if (this.kind === 'beast') { this.set('legL', sw * 0.65, 0, 0, k); this.set('legR', -sw * 0.65, 0, 0, k); this.set('armL', -sw * 0.65, 0, 0, k); this.set('armR', sw * 0.65, 0, 0, k); this.set('head', idle * 0.06 - lunge * 0.5 - wind * 0.35, Math.sin(T * 0.7 + this.name.length) * 0.15 * (1 - w), 0, k); this.set('tail', 0, Math.sin(T * 3) * 0.25, 0, k); hy = Math.abs(Math.sin(ph)) * 0.05 * w; const f = Math.sin(T * 5) * 0.35; this.set('wingL', 0, 0, 0.25 + f, k); this.set('wingR', 0, 0, -0.25 - f, k); this.set('torso', -wind * 0.12, 0, 0, k) }
@@ -152,8 +152,9 @@ export class Rig {
       this.body.position.z = lunge * 0.35
     }
     if (j.hips) j.hips.position.y += (this.rest.hips.y + hy - j.hips.position.y) * k
+    this.cape?.update(dt)
   }
-  dispose() { this.root.removeFromParent(); for (const m of this.mats.values()) m.dispose() }
+  dispose() { this.root.removeFromParent(); this.cape?.removeFromParent(); for (const m of this.mats.values()) m.dispose() }
 }
 let shaftG, tipG, wood, iron, cordG, cordM
 const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), HAND = 0.29, V5 = new THREE.Vector3(), V6 = new THREE.Vector3(), V7 = new THREE.Vector3(), V8 = new THREE.Vector3(), V9 = new THREE.Vector3(), MX = new THREE.Matrix4()

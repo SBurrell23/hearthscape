@@ -19,13 +19,22 @@ def helm(name, col, trim, kind):
     m.build(name, ao=.3, ground=False)
 
 
-def cloak(name, col, tip, clasp, kind):
-    """Hangs from the shoulders; origin at the waist joint."""
-    m = Mesh(kind); m.loft([(0, .03, .4, .235, .165), (0, .02, .5, .15, .13)], 9, shade(col, .8)); rows = 6
+def cloak(i, col, tip, clasp):
+    """A collar that sits close round the neck, and the feathers laid out flat as a pattern: x across, down from the collar, y off the cloth.
+    src/client/cape.js drapes the pattern, and knows it by the same length and widths."""
+    m = Mesh(i); m.loft([(0, .012, .425, .195, .162), (0, .01, .47, .182, .158), (0, .008, .53, .152, .142), (0, .008, .575, .128, .128)], 12, shade(col, .8), wob=.05)
+    for k in range(9): a = (k - 4) * .42; m.leaf((math.sin(a) * .15, .01 + math.cos(a) * .14, .52), 1.57 - a, .11, .07, mix(col, tip, .3 + .1 * (k % 2)), .1, .9, 3, tip=tip)
+    m.orb((0, -.155, .47), .034, clasp); m.build(f'k{i}', ao=.3, ground=False)
+    m = Mesh(i + 20); wide = lambda d: .24 + .17 * d / 1.1; rows = 9
+    for r in range(10):
+        for c in range(10): p = lambda a, b: (wide(b * .1) * (a / 5 - 1) * .97, 0, -b * .1); m.quad([p(c, r), p(c + 1, r), p(c + 1, r + 1), p(c, r + 1)], shade(mix(col, tip, r / 9.5), .88))
     for r in range(rows):
-        z = .42 - r * .17; w = .24 + r * .035; n = 4 + (r % 2)
-        for i in range(n): x = (i - (n - 1) / 2) * w * 2 / n; y = .165 + r * .016 + .02 * (i % 2); c = mix(col, tip, r / (rows - 1)); m.extrude([(x - w / n * 1.15, y, z), (x + w / n * 1.15, y, z), (x + w / n * .8, y + .035, z - .2), (x, y + .045, z - .27), (x - w / n * .8, y + .035, z - .2)], (0, .015, 0), c, jit=.09)
-    m.orb((0, -.15, .455), .03, clasp); m.build(name, ao=.3, ground=False)
+        d = max(0, r * .108 - .02); n = 5 + (r % 2); L = 1.1 - .9 + .03 if r == rows - 1 else .235
+        for k in range(n):
+            w = wide(d) * 2 / n; x = (k + .5) * w - wide(d); y = .004 + (rows - r) * .0012 + .006 * (k % 2); q = mix(col, tip, r / (rows - 1)); l = min(L, 1.1 - d); s = w * .56
+            f = lambda a, b, h: (max(-wide(b), min(wide(b), x * wide(b) / wide(d) + a)), y + h, -b)
+            m.extrude([f(-s, d, 0), f(s, d, 0), f(s * .95, d + l * .7, .008), f(0, d + l, .014), f(-s * .95, d + l * .7, .008)], (0, .009, 0), q, jit=.09)
+    m.build(f'kc{i}', ao=.12, ground=False)
 
 
 def make(root):
@@ -41,7 +50,7 @@ def make(root):
     K = dict(skin=H1, hair='#6a4426'); P('s1', top='#7a4a30', trim='#d8a868', legs='#4a3426', more=s1, **K); P('s2', top='#5a6480', trim='#c8d0e0', legs='#3a4258', extra='fur', hatc='#9aa4bc', **K); P('s3', top='#4a6a30', trim='#d8c85a', legs='#3a3a24', more=s3, **K); P('s4', top='#8a7a64', trim='#e0a03a', legs='#4a4038', more=s4, **K)
     P('s5', top='#a8582a', trim='#ffe07a', legs='#5a3426', more=s5, **K); P('s6', top='#7a9ac0', trim='#f4f8ff', legs='#3a4a6a', extra='fur', hatc='#ffffff', **K); P('s7', top='#4a424e', trim='#d8a84a', legs='#2a242c', extra='armour', more=s7, **K)
     for i, (c, t) in enumerate((('#d08a4a', '#8a4a2a'), ('#a8aebc', '#6a7288'), ('#4a4e58', '#a89a5a'), ('#8a94a8', '#e0a03a'), ('#f0b84a', '#b8642a'), ('#b8d8f0', '#6a8ab8'), ('#6a3038', '#ff8a3a'))): helm(f'h{i + 1}', c, t, i + 1)
-    for i, a in enumerate((('#a8582a', '#f0c070', '#c8443a'), ('#5a4a7a', '#d8d0f0', '#a8e8ff'), ('#5a7a8a', '#e8f0f0', '#d8c85a'), ('#4a3a30', '#f4ecd8', '#e0a03a'), ('#d8702a', '#ffe08a', '#2a9a9a'), ('#a8c0d8', '#ffffff', '#6ae0ff'), ('#1c1824', '#5a4a7a', '#ff5a3a'))): cloak(f'k{i + 1}', *a, i + 1)
+    for i, a in enumerate((('#a8582a', '#f0c070', '#c8443a'), ('#5a4a7a', '#d8d0f0', '#a8e8ff'), ('#5a7a8a', '#e8f0f0', '#d8c85a'), ('#4a3a30', '#f4ecd8', '#e0a03a'), ('#d8702a', '#ffe08a', '#2a9a9a'), ('#a8c0d8', '#ffffff', '#6ae0ff'), ('#1c1824', '#5a4a7a', '#ff5a3a'))): cloak(i + 1, *a)
     # -- Thistlewick
     P('n1', 'halfling', H1, '#c8c0b0', '#7a3a4a', '#f0c84a', '#4a3a30', style='bun', robe=True, extra='beads', hold='book')
     P('s1x' if 0 else 'smith1', 'human', H2, '#3a2a1e', '#6a4a34', '#c8a05a', apron='#4a3426', beard='full', style='bald', hold='hammer', seed=8); P('g1', 'human', H1, '#c8642a', '#3a7a5a', '#f8e8c0', style='braids', apron='#f4ead0', hold='basket', robe=True); P('a1', 'halfling', H3, '#2a1c16', '#5a7a3a', '#f0d070', hat='wizard', hatc='#4a6a34', robe=True, hold='staff', style='long')
