@@ -140,7 +140,7 @@ function steer(dt) { if (view.fp) { const q = (keys.has('arrowright') ? 1 : 0) -
 function hover() {
   const el = $('#hover'), over = playing && !ui.modal && document.elementFromPoint(ui.mx ?? 0, ui.my ?? 0)?.id === 'world', h = over ? view.pick(ui.mx, ui.my) : null, a = game.act, t = h?.o ?? (a?.o && a.kind !== 'talk' ? a.o : null); $('#world').style.cursor = h ? 'var(--hand)' : ''
   if (h) { const [v, n, x] = NAME[h.kind](h.o, h.id); ui.paint(el, `${v} ${n}${x ? ` <span>${x}</span>` : ''}`); el.style.transform = `translate(${Math.min(ui.mx + 16, innerWidth - el.offsetWidth - 6)}px,${ui.my + 14}px)` } else ui.paint(el, '')
-  view.ring.visible = !!t && playing; if (t) { view.ring.position.set(t.x, Math.max(W.WATER, W.height(t.x, t.z)) + 0.06, t.z); view.ring.scale.setScalar(a?.kind === 'fight' || h?.kind === 'fight' ? (MOBS[t.type]?.r ?? 0.5) * 2 : 1.4) }
+  view.ring.visible = !!t && playing && NODES[t.type]?.kind !== 'crit' /* prey is chased, not circled */; if (t) { view.ring.position.set(t.x, Math.max(W.WATER, W.height(t.x, t.z)) + 0.06, t.z); view.ring.scale.setScalar(a?.kind === 'fight' || h?.kind === 'fight' ? (MOBS[t.type]?.r ?? 0.5) * 2 : 1.4) }
 }
 let hv = 0
 function tick(now) {
