@@ -34,13 +34,19 @@ function portal() {
   } }
 }
 
+/** A plain sky, only ever seen through the hero's own eyes. */
+function dome() {
+  const u = { low: shared.uSky, top: { value: C('#4a7ab8') } }, m = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 low, top; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(.02, .7, h)), 1.); }' }))
+  m.renderOrder = -10; m.frustumCulled = false; m.visible = false; return { m, top: u.top.value }
+}
+
 /** Everything in the 3D world. Reads the Game, never changes it. */
 export class View {
   constructor(canvas, game) {
     this.game = game; const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })); this.quality = 1
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12
     const s = (this.scene = new THREE.Scene()); s.background = shared.uMist.value; s.fog = new THREE.Fog('#000', 1, 2)
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.zoom = this.zoomT = 8.2; this.yaw = Math.PI / 4 /* fixed: north is always up and to the right */; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
+    this.cam = this.iso = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.eye = new THREE.PerspectiveCamera(68, 1, 0.08, 260); this.eye.rotation.order = 'YXZ'; this.fp = false; this.tilt = 0; this.looked = 9; this.sky = dome(); s.add(this.sky.m); shared.uFar.value = 0; this.zoom = this.zoomT = 8.2; this.yaw = Math.PI / 4 /* fixed: north is always up and to the right */; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5); this.sun = new THREE.DirectionalLight('#fff', 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0005; this.lamp = new THREE.PointLight('#ffd8a0', 0, 9, 1.6); s.add(this.hemi, this.sun, this.sun.target, this.lamp)
     this.look = { sun: C('#ffe6b8'), sky: C('#bfe8e0'), low: C('#5a6a4a'), shine: 3, fill: 1.4 }
     this.tex = new THREE.DataTexture(new Uint8Array(game.seen), SEEN, SEEN, THREE.RedFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.needsUpdate = true; shared.uSeen.value = this.tex; shared.uFow.value = 1; shared.uSize.value = W.SIZE; this.shown = new Float32Array(game.seen)
@@ -48,6 +54,20 @@ export class View {
     this.resize(); View.off?.abort(); View.off = new AbortController(); addEventListener('resize', () => this.resize(), { signal: View.off.signal })
   }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.quality); this.renderer.setSize(w, h, false); this.aspect = w / h }
+
+  /** How far round the hero the world is kept standing. */
+  get reach() { return this.fp ? 62 : this.zoomT * Math.max(1.75, this.aspect * 1.08) }
+  /** In and out of the hero's own eyes. */
+  firstPerson(on = !this.fp) { this.fp = on; this.cam = on ? this.eye : this.iso; this.yaw = on ? this.game.p.dir + Math.PI : Math.PI / 4; this.tilt = -0.08; this.looked = 9; this.eyeY = null; this.sky.m.visible = on; shared.uFar.value = on ? 60 : 0; if (this.hero.j.head) this.hero.j.head.visible = !on; if (this.hero.cape) this.hero.cape.visible = !on; this.snap = this.dirty = true }
+  /** Turn your head by this much. */
+  turnHead(dx, dy) { this.yaw -= dx; this.tilt = Math.max(-1.2, Math.min(1.1, this.tilt - dy)); this.looked = 0 }
+  seeing(dt, y, lean) {
+    const p = this.game.p, A = this.game.act, e = this.eye; this.looked += dt; if (this.looked > 1 && ((p.moving && !this.game.steer) || (A?.o && !A.go))) { const w = p.dir + Math.PI; this.yaw += Math.atan2(Math.sin(w - this.yaw), Math.cos(w - this.yaw)) * Math.min(1, dt * 4) }
+    this.eyeY = this.eyeY === null || Math.abs(y - this.eyeY) > 3 ? y : this.eyeY + (y - this.eyeY) * Math.min(1, dt * 12); const sh = this.shake > 0 ? (this.shake -= dt) * 0.12 : 0, r = () => (Math.random() - 0.5) * sh
+    e.position.set(p.x - Math.sin(this.yaw) * 0.16 + r(), this.eyeY + 1.5 + r(), p.z - Math.cos(this.yaw) * 0.16); e.rotation.set(this.tilt, this.yaw, 0); e.aspect = this.aspect; e.fov = 68 * lean; e.updateProjectionMatrix(); e.updateMatrixWorld()
+    if (this.hero.j.head) this.hero.j.head.visible = false; if (this.hero.cape) this.hero.cape.visible = false
+    this.sky.m.position.copy(e.position); shared.uSky.value.copy(this.look.sky).lerp((this.skyN ??= C('#1c2448')), this.night * 0.88).convertLinearToSRGB(); this.sky.top.copy(this.look.sky).multiply((this.skyT ??= C('#7aa4e0'))).lerp((this.skyM ??= C('#070a1c')), this.night * 0.92).convertLinearToSRGB(); return e
+  }
 
   // -- still things: bucketed by cell, drawn as instances -------------------------------------------------------------------
   index() {
@@ -67,7 +87,7 @@ export class View {
     if (o.slot) return o.m + (['hearth', 'portal'].includes(o.slot) && f.hearths[o.zone] ? 'o' : ''); return o.m
   }
   rebuild() {
-    const R = this.zoomT * Math.max(1.75, this.aspect * 1.08) + 9, fx = this.focus.x, fz = this.focus.z, by = new Map(); this.bx = fx; this.bz = fz; this.bR = R
+    const R = this.reach + 9, fx = this.focus.x, fz = this.focus.z, by = new Map(); this.bx = fx; this.bz = fz; this.bR = R
     for (let j = Math.max(0, ((fz - R) / CELL) | 0); j <= Math.min(31, (fz + R) / CELL); j++) for (let i = Math.max(0, ((fx - R) / CELL) | 0); i <= Math.min(31, (fx + R) / CELL); i++) for (const o of this.cells.get(j * 64 + i) ?? []) { if (Math.hypot(o.x - fx, o.z - fz) > R + 4) continue; const m = this.modelOf(o); if (!m) continue; if (!by.has(m)) by.set(m, []); by.get(m).push(o) }
     for (const [m, p] of this.pool) if (!by.has(m)) for (const im of p.ims) im.count = 0, im.visible = false
     for (const [m, l] of by) {
@@ -78,7 +98,7 @@ export class View {
     this.dirty = false
   }
   stream() {
-    const R = this.zoomT * Math.max(1.75, this.aspect * 1.08) + 6, f = this.focus; let made = 0
+    const R = this.reach + 6, f = this.focus; let made = 0
     for (let j = Math.max(0, ((f.z - R) / CHUNK) | 0); j <= Math.min(15, (f.z + R) / CHUNK); j++) for (let i = Math.max(0, ((f.x - R) / CHUNK) | 0); i <= Math.min(15, (f.x + R) / CHUNK); i++) { const k = j * 16 + i; if (this.chunks.has(k) || (made > 0 && this.ready)) continue; made++; const g = new THREE.Group(); g.add(terrainChunk(i, j)); const w = waterChunk(i, j); if (w) g.add(w); this.scene.add(g); this.chunks.set(k, g) }
     for (const [k, g] of this.chunks) { const i = k % 16, j = (k / 16) | 0; g.visible = Math.abs((i + 0.5) * CHUNK - f.x) < R + CHUNK && Math.abs((j + 0.5) * CHUNK - f.z) < R + CHUNK; if (Math.abs(i * CHUNK - f.x) > 150 || Math.abs(j * CHUNK - f.z) > 150) { g.traverse((m) => m.geometry?.dispose()); g.removeFromParent(); this.chunks.delete(k) } }
     this.ready = true
@@ -114,18 +134,18 @@ export class View {
   frame(dt) {
     const G = this.game, p = G.p, T = performance.now() / 1000, A = G.act; shared.uTime.value = T
     const y = W.height(p.x, p.z); this.focus.lerp(V.set(p.x, y + 0.6, p.z), this.snap ? 1 : Math.min(1, dt * 7)); this.snap = false
-    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); const z = this.zoom * this.warping(dt), c = this.cam; Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld()
-    this.stream(); if (this.dirty || Math.hypot(this.focus.x - this.bx, this.focus.z - this.bz) > 6 || this.bR < this.zoomT * Math.max(1.75, this.aspect * 1.08) + 8) this.rebuild()
+    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); const lean = this.warping(dt), z = this.zoom * lean; let c = this.iso; if (this.fp) c = this.seeing(dt, y, lean); else { Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld() }
+    this.stream(); if (this.dirty || Math.hypot(this.focus.x - this.bx, this.focus.z - this.bz) > 6 || this.bR < this.reach + 8) this.rebuild()
     this.fog(dt); this.light(dt)
     // the pilot
-    const h = this.hero, R = h.root; R.position.set(p.x, y, p.z); const da = Math.atan2(Math.sin(p.dir - R.rotation.y), Math.cos(p.dir - R.rotation.y)); R.rotation.y += da * Math.min(1, dt * 14)
+    const h = this.hero, R = h.root; R.position.set(p.x, y, p.z); const da = Math.atan2(Math.sin(p.dir - R.rotation.y), Math.cos(p.dir - R.rotation.y)); R.rotation.y = this.fp ? this.yaw + Math.PI : R.rotation.y + da * Math.min(1, dt * 14)
     let mode = 'idle', tool = G.weapon?.id ?? null
     if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', study: () => 'scan', beam: () => 'beam', craft: () => 'craft' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : null } else if (A.kind === 'craft' || A.kind === 'study') tool = null }
     if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'; if (G.lock) { mode = 'steal'; tool = null } if (G.stunned) { mode = 'stun'; tool = null }
     if (this.pet.update(dt, p, p.gear.pet ?? null, G.speed, this.yaw)) this.burst(this.pet.x, W.height(this.pet.x, this.pet.z) + 0.4, this.pet.z, '#ffe8b0', 8, 1.6)
     this.stars.visible = G.stunned; if (G.stunned) { this.stars.position.set(p.x, y + 1.95, p.z); this.stars.rotation.y = T * 4 }
     const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
-    shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
+    shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); if (this.fp) shared.uHero.value.x = 1e5; this.lamp.position.set(p.x, y + 2.4, p.z)
     const near = (o, r = this.bR ?? 40) => Math.hypot(o.x - p.x, o.z - p.z) < r && G.isSeen(o.x, o.z)
     for (const q of this.npcs) { q.r.root.visible = near(q.n); if (q.r.root.visible) { const d = Math.hypot(q.n.x - p.x, q.n.z - p.z); turn(q.r.root, d < 5 ? Math.atan2(p.x - q.n.x, p.z - q.n.z) : q.n.dir, dt * 4); q.r.update(dt, {}) } }
     this.stroll(dt, near); this.fires(dt); this.gateway(dt); this.works(T, W.towns.find((t) => t && Math.hypot(t.x - p.x, t.z - p.z) < 36 && G.isSeen(t.x, t.z)), W.height, this.night)
@@ -155,7 +175,7 @@ export class View {
     const L = LOOK[this.game.zone], l = this.look, k = Math.min(1, dt * 1.2), { at: day, night: n } = clock(this.game.time); this.night = n
     l.sun.lerp((L.cs ??= C(L.sun)), k); l.sky.lerp((L.ck ??= C(L.sky)), k); l.low.lerp((L.cl ??= C(L.low)), k); l.shine += (L.shine - l.shine) * k; l.fill += (L.fill - l.fill) * k
     this.sun.color.copy(l.sun).lerp((this.moon ??= C('#8a9cff')), n * 0.8); this.sun.intensity = l.shine * (1 - 0.55 * n); this.hemi.color.copy(l.sky).lerp((this.nsky ??= C('#7a86dc')), n * 0.75); this.hemi.groundColor.copy(l.low); this.hemi.intensity = l.fill * (1 - 0.12 * n); this.lamp.intensity = 14 * n; waterLight(1 - 0.45 * n)
-    const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()
+    const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.fp ? 32 : this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()
   }
   /** Stepping through a portal: it closes over the screen, holds while the new land is put in place, then opens. Returns how far to lean in. */
   warping(dt) {
@@ -223,12 +243,17 @@ export class View {
   }
 
   // -- between screen and world ------------------------------------------------------------------------------------------------------------
-  project(x, y, z) { V.set(x, y, z).project(this.cam); return [((V.x + 1) / 2) * innerWidth, ((1 - V.y) / 2) * innerHeight] }
-  ground(mx, my) { const a = V.set((mx / innerWidth) * 2 - 1, 1 - (my / innerHeight) * 2, -1).unproject(this.cam).clone(), d = this.cam.getWorldDirection(V2); let t = (a.y - 9) / -d.y, x = 0, z = 0; for (let i = 0; i < 260; i++) { x = a.x + d.x * t; z = a.z + d.z * t; if (a.y + d.y * t <= Math.max(W.WATER, W.height(x, z))) break; t += 0.12 } return [x, z] }
+  at(x, y, z) { V.set(x, y, z); if (this.fp) { V.applyMatrix4(this.eye.matrixWorldInverse); if (V.z > -0.1) return [-9999, -9999]; V.applyMatrix4(this.eye.projectionMatrix) } else V.project(this.cam); return [((V.x + 1) / 2) * innerWidth, ((1 - V.y) / 2) * innerHeight] }
+  /** The same, but through the hero's eyes whatever belongs over the hero floats in the middle of the screen. */
+  project(x, y, z) { const p = this.game.p; if (this.fp && Math.hypot(x - p.x, z - p.z) < 0.05) return [innerWidth / 2, innerHeight * (0.6 - (y - W.height(p.x, p.z)) * 0.12)]; return this.at(x, y, z) }
+  ground(mx, my) {
+    if (this.fp) { const e = this.eye.position, d = V.set((mx / innerWidth) * 2 - 1, 1 - (my / innerHeight) * 2, 0.5).unproject(this.eye).sub(e).normalize(), l = Math.hypot(d.x, d.z) || 1; for (let t = 0.4; t < 40; t += 0.15) if (e.y + d.y * t <= Math.max(W.WATER, W.height(e.x + d.x * t, e.z + d.z * t))) return [e.x + d.x * t, e.z + d.z * t]; return [e.x + (d.x / l) * 12, e.z + (d.z / l) * 12] }
+    const a = V.set((mx / innerWidth) * 2 - 1, 1 - (my / innerHeight) * 2, -1).unproject(this.cam).clone(), d = this.cam.getWorldDirection(V2); let t = (a.y - 9) / -d.y, x = 0, z = 0; for (let i = 0; i < 260; i++) { x = a.x + d.x * t; z = a.z + d.z * t; if (a.y + d.y * t <= Math.max(W.WATER, W.height(x, z))) break; t += 0.12 } return [x, z]
+  }
   /** What the pointer is on: { kind, id, o, name } or null. */
   pick(mx, my) {
-    const G = this.game, f = this.focus, R = this.bR ?? 30, px = innerHeight / (2 * this.zoom); let best = null, bs = 1e9
-    const test = (kind, id, o, r, h, bias = 0, x = o.x, z = o.z) => { if (Math.abs(x - f.x) > R || Math.abs(z - f.z) > R || !G.isSeen(x, z)) return; const y = Math.max(W.height(x, z), W.WATER), [ax, ay] = this.project(x, y, z), by = ay - h * Math.cos(this.pitch) * px, cy = Math.max(by, Math.min(ay, my)), d = Math.hypot(mx - ax, my - cy) - r * px; if (d > 3) return; const s = d * 0.6 - ay * 0.02 - bias; if (s < bs) { bs = s; best = { kind, id, o } } }
+    const G = this.game, f = this.focus, R = this.bR ?? 30, E = this.eye, wide = innerHeight / (2 * Math.tan((E.fov * Math.PI) / 360)); let px = innerHeight / (2 * this.zoom), far = 0; const up = this.fp ? 1 : Math.cos(this.pitch); let best = null, bs = 1e9
+    const test = (kind, id, o, r, h, bias = 0, x = o.x, z = o.z) => { if (Math.abs(x - f.x) > R || Math.abs(z - f.z) > R || !G.isSeen(x, z)) return; const y = Math.max(W.height(x, z), W.WATER), [ax, ay] = this.at(x, y, z); if (this.fp) { if (ax === -9999) return; far = Math.hypot(x - E.position.x, z - E.position.z); if (far > 34) return; px = wide / Math.max(0.6, far) } const by = ay - h * up * px, cy = Math.max(by, Math.min(ay, my)), d = Math.hypot(mx - ax, my - cy) - r * px; if (d > 3) return; const s = d * 0.6 - (this.fp ? -far * 4 : ay * 0.02) - bias; if (s < bs) { bs = s; best = { kind, id, o } } }
     for (const m of G.mobs) if (!m.dead) { const M = MOBS[m.type]; test('fight', m.id, m, M.r + 0.1, M.h, 40) }
     for (const n of W.npcs) test('talk', n.id, n, 0.5, 1.6, 40); for (const f of this.folk) if (f.r) test('chat', f.n.id, f, 0.4, 1.4, 12)
     for (const n of G.nodes) if (!n.back || NODES[n.type].skill === 'thieving') { const K = NODES[n.type].kind; test('gather', n.id, n, K === 'wood' ? 0.55 : K === 'fish' ? 0.75 : K === 'stall' ? 0.8 : 0.55, K === 'wood' ? 2.6 : K === 'folk' ? 1.6 : K === 'ess' ? 1.2 : 0.8, K === 'folk' ? 30 : 10) }

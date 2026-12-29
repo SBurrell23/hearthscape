@@ -75,15 +75,15 @@ function events() {
     case 'lock': ui.close(); if (e.steal) { A.fx('ui'); tip('steal', 'Click or press Space as the hand crosses the gold. Miss, and you are caught. A pocket holds three picks, then its owner is wary for a while.'); break } tip('lock', 'Two notches to a lock. Press as the pick crosses the gold. Miss, and the trap goes off.'); break
     case 'notch': A.fx('mine'); break
     case 'jam': A.fx('caught'); view.shake = 0.35; break
-    case 'beamed': view.arrive(); view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#ffd890', 22, 3); store(); break
+    case 'beamed': view.arrive(); view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#9ad8ff', 22, 3); store(); break
     case 'died': hold = null; view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You fell', e.lost ? 'The hearthfire pulled you home. Your materials are in a marked heap where you dropped them.' : 'The hearthfire pulled you home.', '#ff8a70'); store(); break
-    case 'won': { const c = clock(game.time); game.time += (c.dark ? c.left : c.left + (DAWN - NIGHTFALL) * DAY) - 24 } A.song(null); A.fx('dawn'); $('#ui').classList.add('quiet'); playing = false; view.release(ending); break
+    case 'won': { const c = clock(game.time); game.time += (c.dark ? c.left : c.left + (DAWN - NIGHTFALL) * DAY) - 24 } A.song(null); A.fx('dawn'); $('#ui').classList.add('quiet'); playing = false; if (view.fp) view.firstPerson(false); view.release(ending); break
   }
 }
 function station({ zone, st }) {
   const n = game.guide(); if (n?.do === 'craft' && RECIPES[n.id].at === st) ui.sel = n.id
   if (st === 'portal') { if (game.f.hearths[zone]) return ui.open('map'); ui.msg('The portal is dark. Light the hearth in the square to wake it.', 'bad'); A.fx('full'); return }
-  if (st === 'hearth') return ui.open(st, zone); if (st === 'bank') return ui.open('bank'); ui.open('station', st)
+  if (st === 'hearth') return ui.open(st, zone); if (st === 'bank' || st === 'pets') return ui.open(st); ui.open('station', st)
 }
 
 // -- the way to where the guide points: the arrow and the minimap follow it -------------------------------------------------------------------------------------
@@ -101,12 +101,15 @@ function guidePath(dt) {
 
 // -- input ------------------------------------------------------------------------------------------------------------------------------
 const foe = (o) => { const m = MOBS[o.type], [w] = game.ward(o), s = game.p.style; return ['Attack', m.name, `level ${m.level}, <i class="${s === w ? 'good' : ''}">weak to ${STYLES[w].weak}</i>`] }
-const NAME = { fight: foe, talk: (o) => ['Talk to', NPCS[o.id].name], chat: (o) => ['Talk to', { 1: 'a villager', 2: 'an elf', 3: 'a goblin', 4: 'a dwarf', 5: 'a hobgoblin', 6: 'a giant', 7: 'a rebel' }[o.n.zone]], study: (o) => ['Study', W.LM_NAME[o.id]], box: () => ['Open', 'royal strongbox'], gate: () => ['Open', 'the way through'], grave: () => ['Recover', 'your materials'], gather: (o) => { const d = NODES[o.type], why = game.gatherBlock(o); return [GATHER[d.kind].verb, d.name.toLowerCase(), why ? `<i class="bad">${why.split('.')[0]}</i>` : d.skill === 'thieving' ? (o.back ? `<i class="bad">${d.kind === 'folk' ? 'pockets empty' : 'empty'}, ${Math.ceil(o.back - game.time)}s</i>` : `${o.left} ${o.left === 1 ? 'pick' : 'picks'} left`) : `${SKILLS[d.skill].name} ${d.level}`] }, station: (o, id) => { const [z, k] = id.split(':'); return k === 'hearth' ? (game.f.hearths[z] ? ['Visit', 'the hearth'] : ['Light', 'the hearth']) : k === 'portal' ? ['Use', 'portal', game.f.hearths[z] ? '' : 'dark until the hearth is lit'] : ['Use', z === '0' ? 'campfire' : STATIONS[k].name.toLowerCase()] } }
+const NAME = { fight: foe, talk: (o) => ['Talk to', NPCS[o.id].name], chat: (o) => ['Talk to', { 1: 'a villager', 2: 'an elf', 3: 'a goblin', 4: 'a dwarf', 5: 'a hobgoblin', 6: 'a giant', 7: 'a rebel' }[o.n.zone]], study: (o) => ['Study', W.LM_NAME[o.id]], box: () => ['Open', 'royal strongbox'], gate: () => ['Open', 'the way through'], grave: () => ['Recover', 'your materials'], gather: (o) => { const d = NODES[o.type], why = game.gatherBlock(o); return [GATHER[d.kind].verb, d.name.toLowerCase(), why ? `<i class="bad">${why.split('.')[0]}</i>` : d.skill === 'thieving' ? (o.back ? `<i class="bad">${d.kind === 'folk' ? 'pockets empty' : 'empty'}, ${Math.ceil(o.back - game.time)}s</i>` : `${o.left} ${o.left === 1 ? 'pick' : 'picks'} left`) : `${SKILLS[d.skill].name} ${d.level}`] }, station: (o, id) => { const [z, k] = id.split(':'); return k === 'hearth' ? (game.f.hearths[z] ? ['Visit', 'the hearth'] : ['Light', 'the hearth']) : k === 'portal' ? ['Use', 'portal', game.f.hearths[z] ? '' : 'dark until the hearth is lit'] : [k === 'pets' ? 'Visit' : 'Use', k === 'pets' ? 'the pet house' : z === '0' ? 'campfire' : STATIONS[k].name.toLowerCase()] } }
 /** People passing the time of day. */
 function chat(f) { const l = RUMOURS[f.n.zone]; f.i = ((f.i ?? (Math.random() * l.length) | 0) + 1) % l.length; f.line = l[f.i]; f.say = 4.5; A.fx('chat') }
 function walkTo(mx, my) { const [x, z] = view.ground(mx, my); game.moveTo(x, z); view.click.position.set(x, Math.max(W.WATER, W.height(x, z)) + 0.06, z); view.clickT = 0 }
 // Holding the button down on open ground leads you after the pointer. A quick click still just walks there.
-let hold = null
+let hold = null, glance = null
+/** Through the hero's own eyes, dragging looks around and a click that stays put does what it always does. */
+addEventListener('pointermove', (e) => { const l = glance; if (!l || l.id !== e.pointerId) return; if (e.pointerType === 'mouse' && !e.buttons) { glance = null; return } const dx = e.clientX - l.x, dy = e.clientY - l.y; if (!l.on && Math.hypot(dx, dy) < 5) return; l.on = true; l.x = e.clientX; l.y = e.clientY; view.turnHead(dx * 0.0045, dy * 0.0038) })
+addEventListener('pointerup', (e) => { const l = glance; if (l?.id !== e.pointerId) return; glance = null; if (!l.on && !l.b && playing && view.fp) tap(l.x, l.y) }); addEventListener('pointercancel', () => (glance = null)); addEventListener('blur', () => (glance = null))
 const HOLD = 0.2, letGo = (e) => { if (!hold || (e && e.pointerId !== hold.id)) return; const h = hold; hold = null; if (h.t < HOLD || !playing) return; game.setSteer(0, 0); if (e?.type === 'pointerup') walkTo(h.x, h.y); else game.stop() }
 addEventListener('pointermove', (e) => { if (hold?.id !== e.pointerId) return; if (e.pointerType === 'mouse' && !(e.buttons & 1)) return letGo({ type: 'lost', pointerId: e.pointerId }); hold.x = e.clientX; hold.y = e.clientY })
 addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo); addEventListener('blur', () => letGo())
@@ -115,20 +118,25 @@ function lead(dt) {
   const p = game.p, y = W.height(p.x, p.z), [fx, fy] = view.project(p.x, y, p.z), hy = view.project(p.x, y + 1.7, p.z)[1] // pointing at yourself means stand still
   if (Math.hypot(hold.x - fx, hold.y - Math.max(hy, Math.min(fy, hold.y))) < 24) game.stop(); else game.follow(...view.ground(hold.x, hold.y)); return true
 }
+/** Do whatever a click there means. True when it was only open ground. */
+function tap(x, y) {
+  const h = view.pick(x, y); if (h?.kind === 'chat') { chat(h.o); if (Math.hypot(h.o.x - game.p.x, h.o.z - game.p.z) > 4) game.moveTo(h.o.x, h.o.z); return false } if (h) { game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return false }
+  walkTo(x, y); return true
+}
 function bind(c) {
   c.addEventListener('pointerdown', (e) => {
-    if (!playing || e.button) return; A.start(); $('#menu')?.remove(); const h = view.pick(e.clientX, e.clientY), a = game.act
-    if (h?.kind === 'chat') { chat(h.o); if (Math.hypot(h.o.x - game.p.x, h.o.z - game.p.z) > 4) game.moveTo(h.o.x, h.o.z); return } if (h) { game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return }
-    walkTo(e.clientX, e.clientY); hold = { x: e.clientX, y: e.clientY, id: e.pointerId, t: 0 }
+    if (!playing) return; if (view.fp) { A.start(); $('#menu')?.remove(); glance = { x: e.clientX, y: e.clientY, id: e.pointerId, b: e.button }; return } if (e.button) return
+    A.start(); $('#menu')?.remove(); if (tap(e.clientX, e.clientY)) hold = { x: e.clientX, y: e.clientY, id: e.pointerId, t: 0 }
   })
-  c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(8.7, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
+  c.addEventListener('wheel', (e) => { if (!view.fp) view.zoomT = Math.max(5.5, Math.min(8.7, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
 }
 addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.code === 'KeyP') { e.preventDefault(); if (!playing || e.repeat) return; hold = glance = null; game.setSteer(0, 0); ui.close(); view.firstPerson(); A.fx('page'); if (view.fp) ui.msg('Through your own eyes. Drag to look around.', 'good'); return }
   if (!playing || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT' && k !== 'escape') return; if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); if (ui.modal) ui.close(); return } if (e.repeat) return
   const F = { ' ': () => game.pick(), f: () => game.eat(), 1: () => game.setStyle('melee'), 2: () => game.setStyle('ranging'), 3: () => game.setStyle('magic'), l: () => ui.open('quests'), m: () => ui.open('map'), escape: () => (ui.modal ? ui.close() : ui.open('set')), i: () => (ui.tab = 'pack'), g: () => (ui.tab = 'gear'), k: () => (ui.tab = 'skills') }; if (F[k]) { e.preventDefault(); A.start(); F[k](); ui.refresh() }
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden) store() })
-function steer(dt) { const on = (a, b) => keys.has(a) || keys.has(b), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); hold = null; game.setSteer(-s * u + c * r, -c * u - s * r) } else if (lead(dt)) return; else if (game.steer) game.setSteer(0, 0) }
+function steer(dt) { if (view.fp) { const q = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0); if (q) view.turnHead(q * dt * 2.2, 0) } const on = (a, b) => keys.has(a) || (keys.has(b) && !(view.fp && b.length > 9 && b !== 'arrowdown')), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); hold = null; game.setSteer(-s * u + c * r, -c * u - s * r) } else if (lead(dt)) return; else if (game.steer) game.setSteer(0, 0) }
 function hover() {
   const el = $('#hover'), over = playing && !ui.modal && document.elementFromPoint(ui.mx ?? 0, ui.my ?? 0)?.id === 'world', h = over ? view.pick(ui.mx, ui.my) : null, a = game.act, t = h?.o ?? (a?.o && a.kind !== 'talk' ? a.o : null); $('#world').style.cursor = h ? 'var(--hand)' : ''
   if (h) { const [v, n, x] = NAME[h.kind](h.o, h.id); ui.paint(el, `${v} ${n}${x ? ` <span>${x}</span>` : ''}`); el.style.transform = `translate(${Math.min(ui.mx + 16, innerWidth - el.offsetWidth - 6)}px,${ui.my + 14}px)` } else ui.paint(el, '')

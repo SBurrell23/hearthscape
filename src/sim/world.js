@@ -158,10 +158,13 @@ function lay(zn, r, used, key) {
   }
   // the square itself: portal, bank and a resident, kept off the roads and in plain view
   const busy = [...Object.values(slots), ...npcs.filter((n) => n.zone === zn)]
+  const inWay = (x, z) => Object.values(SITES[zn]).some((s) => { const L = Math.hypot(s.x - cx, s.z - cz); return L < 60 && Math.abs((x - cx) * (s.z - cz) - (z - cz) * (s.x - cx)) / L < 1 && (x - cx) * (s.x - cx) + (z - cz) * (s.z - cz) > 0 && roadDist(cx + ((s.x - cx) / L) * 9, cz + ((s.z - cz) / L) * 9) < 1 })
   for (const [id, lo, hi, gap] of [['portal', 5, 6.5, 3.4], ['bank', 3.8, 6, 2.8], ['q', 4.5, 8, 2.4]]) {
-    let got = null; for (let t = 0; t < 3000 && !got; t++) { const a = r() * 6.283, d = lo + r() * (hi - lo + t * 0.002), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > gap) && placed.every((p) => Math.hypot(p.x - x, p.z - z) > 4.2) && !(t < 2000 && Object.values(SITES[zn]).some((s) => { const L = Math.hypot(s.x - cx, s.z - cz); return L < 60 && Math.abs((x - cx) * (s.z - cz) - (z - cz) * (s.x - cx)) / L < 1 && (x - cx) * (s.x - cx) + (z - cz) * (s.z - cz) > 0 && roadDist(cx + ((s.x - cx) / L) * 9, cz + ((s.z - cz) / L) * 9) < 1 }))) got = { x, z } }
+    let got = null; for (let t = 0; t < 3000 && !got; t++) { const a = r() * 6.283, d = lo + r() * (hi - lo + t * 0.002), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > gap) && placed.every((p) => Math.hypot(p.x - x, p.z - z) > 4.2) && !(t < 2000 && inWay(x, z))) got = { x, z } }
     if (!got) throw new Error(`no room for the ${id} in zone ${zn}`); busy.push(got); if (id === 'q') npcs.push({ id: 'q' + zn, zone: zn, ...got, dir: Math.atan2(cx - got.x, cz - got.z) }); else slots[id] = got
   }
+  // the pet house takes whatever room is left; it rolls its own dice, so nothing else in town moves for it
+  const own = mulberry32(zn * 77 + 5); for (let t = 0; !slots.pets; t++) { if (t > 9000) throw new Error('no room for the pet house in zone ' + zn); const a = own() * 6.283, d = 5 + own() * (4 + t * 0.0008), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, gap = 3 - t * 0.00014; if (!hidden(x, z) && height(x, z) > WATER + 0.3 && busy.every((b) => Math.hypot(b.x - x, b.z - z) > gap) && placed.every((p) => Math.hypot(p.x - x, p.z - z) > 4.2) && !(t < 6000 && inWay(x, z))) busy.push((slots.pets = { x, z })) }
   for (const p of placed) blockDisc(p.x, p.z, 2.5)
   // everything you use turns towards the square, but never so far that you see it edge on or from behind
   const CAM = Math.PI / 4, face = (p, to = Math.atan2(cx - p.x, cz - p.z), most = 0.6) => { const a = to - CAM; return CAM + Math.max(-most, Math.min(most, Math.atan2(Math.sin(a), Math.cos(a)))) }

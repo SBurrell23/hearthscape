@@ -21,7 +21,7 @@ export class Game {
     for (let n = 1; n < 7; n++) W.setGate(n, !!this.f.gates[n])
     this.nodes = W.nodes.map((n) => ({ ...n, left: this.hits(n), back: 0 })); this.nodeById = new Map(this.nodes.map((n) => [n.id, n])); this.byType = {}
     for (const n of this.nodes) (this.byType[n.type] ??= []).push(n)
-    this.mobs = W.mobSpawns.map((m) => ({ ...m, hx: m.x, hz: m.z, dir: this.rnd() * 6, hp: MOBS[m.type].hp, max: MOBS[m.type].hp, wait: this.rnd() * 4, tx: m.x, tz: m.z, hit: 0, sp: 5, aggro: false, dead: 0, stuck: 0, moving: false })); this.mobById = new Map(this.mobs.map((m) => [m.id, m]))
+    this.aim = {}; this.mobs = W.mobSpawns.map((m) => ({ ...m, hx: m.x, hz: m.z, dir: this.rnd() * 6, hp: MOBS[m.type].hp, max: MOBS[m.type].hp, wait: this.rnd() * 4, tx: m.x, tz: m.z, hit: 0, sp: 5, aggro: false, dead: 0, stuck: 0, moving: false })); this.mobById = new Map(this.mobs.map((m) => [m.id, m]))
     if (W.isBlocked(this.p.x, this.p.z)) for (let k = 0, { x, z } = this.p; k < 400; k++) { const a = k * 2.4, R = 0.5 + k * 0.05, u = x + Math.cos(a) * R, v = z + Math.sin(a) * R; if (!W.isBlocked(u, v)) { this.p.x = u; this.p.z = v; break } }
     this.act = null; this.path = []; this.steer = null; this.idle = 0; this.lastHurt = -99; this.eatT = 0; this.stunT = 0; this.reveal(true)
   }
@@ -80,7 +80,7 @@ export class Game {
   /** How much your companion helps with something, as a fraction. */
   perk(k) { return ITEMS[this.p.gear.pet]?.perk[k] ?? 0 }
   /** Call one you own to your side, or send the one beside you home. */
-  callPet(id) { if (!this.f.made[id] || ITEMS[id]?.kind !== 'companion') return false; if (this.p.gear.pet === id) delete this.p.gear.pet; else this.p.gear.pet = id; this.emit('gear'); this.emit('sound', { s: 'equip' }); return true }
+  callPet(id) { if (!this.f.made[id] || ITEMS[id]?.kind !== 'companion') return false; if (!this.nearStation('pets')) { this.say('You can only swap pets at a pet house.', 'bad'); return false } if (this.p.gear.pet === id) delete this.p.gear.pet; else this.p.gear.pet = id; this.emit('gear'); this.emit('sound', { s: 'equip' }); return true }
 
   // -- the three ways to fight ----------------------------------------------------------------------------------------------
   get weapon() { return ITEMS[this.p.gear[STYLES[this.p.style].slot]] }
@@ -184,7 +184,7 @@ export class Game {
   price(id, z) { return Math.max(1, Math.ceil(priceOf(id) * (this.f.oaths[z] ? 0.9 : 1))) }
   buy(npc, id, n = 1) {
     if (ITEMS[id]?.price) n = 1; const role = npc[0], z = +npc[1], c = this.price(id, z) * n; if (!SHOP(role, z).includes(id)) return false; if (this.p.gold < c) { this.say(`That costs ${c} gold. You have ${this.p.gold}.`, 'bad'); return false }
-    if (ITEMS[id].price) { const pet = ITEMS[id].kind === 'companion'; if (this.f.made[id]) { this.say(pet ? `${ITEMS[id].name} is already yours.` : 'You already wear one.', 'bad'); return false } if (this.p.gold < c) return false; this.f.made[id] = 1; this.p.gold -= c; if (pet) { delete this.p.gear.pet; this.callPet(id) } this.say(pet ? `${ITEMS[id].name} is coming with you. ${ITEMS[id].note}.` : 'Seven more pack slots.', 'good'); this.emit('sound', { s: 'coin' }); return true }
+    if (ITEMS[id].price) { const pet = ITEMS[id].kind === 'companion'; if (this.f.made[id]) { this.say(pet ? `${ITEMS[id].name} is already yours.` : 'You already wear one.', 'bad'); return false } if (this.p.gold < c) return false; this.f.made[id] = 1; this.p.gold -= c; const free = pet && !this.p.gear.pet; if (free) { this.p.gear.pet = id; this.emit('gear') } this.say(!pet ? 'Seven more pack slots.' : free ? `${ITEMS[id].name} is coming with you. ${ITEMS[id].note}.` : `${ITEMS[id].name} is waiting for you at the pet house.`, 'good'); this.emit('sound', { s: 'coin' }); return true }
     this.p.gold -= c; this.give(id, n); this.emit('sound', { s: 'coin' }); return true
   }
   sell(npc, id, n = 1) { n = Math.min(n, this.inPack(id)); if (!n || !ITEMS[id].value) return false; this.takePack(id, n); this.earn(sellOf(id, npc[0]) * n); this.emit('sound', { s: 'coin' }); return true }
@@ -409,7 +409,10 @@ export class Game {
   }
   /** One step of a bigger job, asking for enough for the whole of it, so that you do not have to come back for more. */
   inFull(q, cost) {
-    if (!q?.many || q.train) return q; const short = this.shopping(cost), t = q.do === 'craft' ? Math.ceil((short[q.id] ?? 0) / RECIPES[q.id].n) * RECIPES[q.id].n : short[q.item] ?? 0; if (t <= q.many || (q.do === 'craft' && this.canTimes(q.id) * RECIPES[q.id].n < t)) return q
+    if (!q?.many || q.train) return q; const short = this.shopping(cost)
+    // nothing is half made on the way: everything that has to be found is found before the first of it goes to a forge or a bench
+    if (q.do === 'craft') { const raw = Object.keys(short).find((k) => !RECIPES[k]); if (raw) { const n = this.count(raw) + short[raw], g = this.needing(this.findItem(raw, n, 1), { item: raw, n }); if (g && g.do !== 'none') return g } }
+    const t = q.do === 'craft' ? Math.ceil((short[q.id] ?? 0) / RECIPES[q.id].n) * RECIPES[q.id].n : short[q.item] ?? 0; if (t <= q.many || (q.do === 'craft' && this.canTimes(q.id) * RECIPES[q.id].n < t)) return q
     return { ...q, many: t, text: q.text.replace(q.many, t), ...(q.do === 'craft' ? { times: t / RECIPES[q.id].n } : q.need ? { need: { item: q.item, n: this.count(q.item) + t } } : {}) }
   }
   storyNext(s) {
@@ -443,7 +446,7 @@ export class Game {
       // the weapon this land's own metal or wood makes, if you can make it or nearly can; failing that, the one before it
       const up = slot + (M.zone + 1), best = slot === S.slot && M.zone < 7 && this.lv(RECIPES[up].skill) >= RECIPES[up].level - 2, t = M.zone + (best ? 1 : 0), id = slot + t, r = RECIPES[id]; if (this.tier(slot) >= t || (!best && this.lv(r.skill) < r.level)) continue
       if (this.has(id)) return { do: 'equip', id, x: this.p.x, z: this.p.z, here: true, text: `Equip your ${nameOf(id).toLowerCase()} from the pack or bank` }
-      const q = ready(this.make(id, 1, 1), id); if (q) return q
+      const q = ready(this.inFull(this.make(id, 1, 1), r.cost), id); if (q) return q
     }
     if (S.ammo && this.p.gear[S.slot] && this.ammoLeft(M.weak) < 40) { const q = this.ammoNext(M.weak, 60, 1), g = ready(q, q?.id && RECIPES[q.id] ? q.id : S.ammo + '1'); if (g) return g }
     return this.packed(type)
@@ -456,7 +459,7 @@ export class Game {
     const g = this.make('grill' + z, want + 2 - n, 1); return g && { ...g, text: `${say} ${g.text}` }
   }
   /** How to come by more arrows or runes. */
-  ammoNext(style, n, depth = 0) { const S = STYLES[style]; let t = Math.max(1, Math.min(this.reachZone, this.tier(S.slot))); while (t > 1 && (this.lv(RECIPES[S.ammo + t].skill) < RECIPES[S.ammo + t].level || !this.toolsFor(S.ammo + t))) t--; const id = S.ammo + t; return this.make(id, Math.ceil(n / RECIPES[id].n), depth + 1) }
+  ammoNext(style, n, depth = 0) { const S = STYLES[style]; let t = Math.max(1, Math.min(this.reachZone, this.tier(S.slot))); while (t > 1 && (this.lv(RECIPES[S.ammo + t].skill) < RECIPES[S.ammo + t].level || !this.toolsFor(S.ammo + t))) t--; const id = S.ammo + t, k = Math.ceil(n / RECIPES[id].n), q = this.make(id, k, depth + 1); return q?.id === id ? q : this.inFull(q, Object.fromEntries(Object.entries(RECIPES[id].cost).map(([i, c]) => [i, c * k]))) }
   hunt(type, style) {
     const M = MOBS[type], st = style ?? this.bestStyle(type) ?? 'melee', S = STYLES[st]; if (!this.p.gear[S.slot]) return this.make(S.slot + '1', 1, 1); if (S.ammo && this.ammoLeft(st) < 6) { const q = this.ammoNext(st, 30, 1); if (q && q.do !== 'fight') return q }
     let b = null, bd = 1e9; for (const m of this.mobs) if (m.type === type) { const d = dist(m, this.p) + (m.dead ? 60 : 0); if (d < bd) { bd = d; b = m } }
@@ -501,9 +504,13 @@ export class Game {
     const kinds = Object.entries(GATHER).filter(([, g]) => g.skill === skill)
     if (kinds.length) { const ok = Object.values(NODES).filter((n) => n.skill === skill && n.zone <= this.reachZone && n.level <= L && (!GATHER[n.kind].tool || this.tier(GATHER[n.kind].tool) >= n.tier || this.canTool(GATHER[n.kind].tool, n.tier))).map((n) => [n, skill === 'thieving' ? this.worth(n) : n.xp]).sort((a, b) => b[1] - a[1])[0]?.[0]; return tag(ok ? this.pickFrom(ok.id, depth) : this.pickFrom(Object.keys(NODES).find((k) => NODES[k].skill === skill), depth)) }
     const pick = (z) => ({ cooking: 'grill', smithing: 'bar', crafting: 'trink', fletching: 'arrow', alchemy: 'potion' })[skill] + z; let id = null
-    for (let z = this.reachZone; z > 0 && !id; z--) if (RECIPES[pick(z)].level <= L && this.toolsFor(pick(z))) id = pick(z)
-    if (!id || (skill === 'crafting' && L < 2)) id = skill === 'crafting' ? 'rope' : pick(1)
-    const left = xpFor(Math.min(50, Math.min(level, L + 3))) - this.p.xp[skill]; return tag(this.make(id, clamp(Math.ceil(left / RECIPES[id].xp / 1.1), 1, 10), depth + 1))
+    // with no level asked for, aim a few ahead and keep to it until it is reached
+    if (level > 50 && !(this.aim[skill] > L)) this.aim[skill] = Math.min(50, L + 3)
+    const goal = level > 50 ? this.aim[skill] : level, times = (id, to = goal) => Math.max(1, Math.ceil((xpFor(to) - this.p.xp[skill]) / RECIPES[id].xp - 1e-6))
+    // the best thing you can make; but if you already hold enough of a humbler one to finish the job, stay with that
+    for (let z = this.reachZone; z > 0; z--) { const q = pick(z); if (RECIPES[q].level > L) continue; if (this.canTimes(q) >= Math.min(99, times(q))) { id = q; break } if (!id && this.toolsFor(q)) id = q }
+    const first = skill === 'crafting' && L < 2; if (!id || first) id = skill === 'crafting' ? 'rope' : pick(1)
+    const n = times(id, first ? 2 : goal), cost = Object.fromEntries(Object.entries(RECIPES[id].cost).map(([k, c]) => [k, c * n])), q = this.make(id, n, depth + 1); return tag(q?.do === 'craft' && q.id === id ? q : this.inFull(q, cost))
   }
   /** What a thief learns per second from the nearest pocket or stall of a kind that still has something in it. */
   worth(d) { const n = this.nearest(d.id), k = GATHER[d.kind].hits; return n ? (d.xp * k) / (this.eta(n) + k * 4) : 0 }

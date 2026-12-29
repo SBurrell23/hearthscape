@@ -163,6 +163,19 @@ def bank(z, p):
     m.build(f'st_bank{z}', ao=.5)
 
 
+def pethouse(z, p):
+    """A small house in the local manner, with a paw on the sign, a bowl by the door and a cushion inside."""
+    st = STYLES[z](z); m = Mesh(z); S, B, PT = p['stone'], p['beam'], PAINT[z]; w, d, h = 1.3, 1.05, .74; f = .1 - d / 2; st.along = 'y'
+    m.box((0, .06, .05), (w + .34, d + .42, .14), S, .95, jit=.08); st.wall(m, 0, .1, .12, w, d, h); st.roof(m, 0, .1, .12 + h, w, d, .62); m.mat = VCOL
+    arch = lambda r, y, hh: [(-r, y, .13), (r, y, .13)] + [(math.cos(i * math.pi / 8) * r, y, hh + math.sin(i * math.pi / 8) * r) for i in range(9)]
+    m.extrude(arch(.38, f - .16, .46), (0, .14, 0), PT[1]); m.extrude(arch(.29, f - .175, .46), (0, .1, 0), '#150e0a'); m.blob((0, f - .2, .15), (.27, .1, .07), PT[2 % len(PT)], PT[2 % len(PT)], sub=2, wob=.05)
+    paw = lambda x, y, zz, k, c: (m.blob((x, y, zz - .03 * k), (.1 * k, .025, .085 * k), c, c, sub=2, wob=0), [m.blob((x + dx * k, y, zz + dz * k), (.036 * k, .022, .048 * k), c, c, sub=1, wob=0) for dx, dz in ((-.115, .06), (-.042, .115), (.042, .115), (.115, .06))])
+    x, y = -.93, -.42; m.tube((x, y, 0), (x, y, 1.42), .05, .045, 6, B); m.box((x, y - .04, 1.2), (.56, .06, .46), shade(p['wood'], .7)); m.box((x, y - .065, 1.2), (.48, .05, .38), '#f0e2c0'); paw(x, y - .1, 1.18, 1.15, '#4a3222')
+    x, y = .84, -.55; m.loft([(x, y, 0, .2, .2), (x, y, .12, .16, .16), (x, y, .13, .12, .12), (x, y, .09, .1, .1)], 10, PT[1]); [m.blob((x + .055 * math.cos(i * 2.4), y + .055 * math.sin(i * 2.4), .12), .04, '#8a5230', '#c88a4a', sub=1) for i in range(5)]
+    x, y = -.45, -.82; m.tube((x - .12, y, .05), (x + .12, y + .06, .05), .028, .028, 6, '#f4ecd8'); [m.blob((x + e * .13, y + .03 * e + .03 + g * .035, .05), .042, '#f4ecd8', '#fffaf0', sub=1, wob=0) for e in (-1, 1) for g in (-1, 1)]
+    m.build(f'st_pets{z}', ao=.55)
+
+
 def works(z):
     """The places you work at, dressed for each town."""
     p = PAL[z]; st = STYLES[z](z); S, B, A, G, WD = p['stone'], p['beam'], p['acc'], p['glow'], p['wood']; B2 = shade(B, 1.3) if z != 2 else '#c8a86a'
@@ -190,7 +203,7 @@ def works(z):
     m.build(f'st_altar{z}', ao=.5)
     # the still
     m = Mesh(z); planks(m, (0, 0, .42), (1.14, .64, .08), shade(WD, 1.05), 4); [m.box((e * .47, f * .23, .2), (.09, .09, .4), B2) for e in (-1, 1) for f in (-1, 1)]; painted(m, 0, -.3, .34, .88, .1, PT[0], PT[1:], 6); m.mat = METAL; [m.tube((-.25 + .15 * math.cos(a), .15 * math.sin(a), .46), (-.25 + .15 * math.cos(a), .15 * math.sin(a), .58), .014, .014, 4, '#4a4e58') for a in (.5, 2.6, 4.7)]; m.loft([(-.25, 0, .57, .15, .15), (-.25, 0, .7, .23, .23), (-.25, 0, .86, .12, .12), (-.25, 0, 1.0, .1, .1)], 12, '#c87c42', jit=.09); [m.loft([(-.25, 0, h, r, r), (-.25, 0, h + .025, r, r)], 12, '#eab070') for h, r in ((.69, .235), (.87, .125))]; m.limb([(-.25, 0, .98), (-.1, 0, 1.14), (.12, 0, 1.02), (.2, 0, .77)], [.06, .05, .035, .025], 7, '#d08a4a'); m.mat = GEM; m.blob((.24, 0, .58), (.13, .13, .13), '#3a9a4a', '#a8f06a', sub=2, wob=0); m.loft([(.24, 0, .68, .04, .04), (.24, 0, .77, .05, .05)], 8, '#c8f0c0'); m.loft([(.44, .1, .46, .06, .06), (.44, .1, .66, .05, .05)], 7, '#d85a8a'); m.loft([(.42, -.16, .46, .045, .045), (.42, -.16, .58, .04, .04)], 7, '#5a9ae0'); m.mat = VCOL; m.tube((.44, .1, .66), (.44, .1, .71), .03, .035, 6, '#c8a070'); [m.leaf((-.02, .18, .46), a, .18, .04, '#5a8f4a', .5, .5, 2) for a in (.3, 1.2, 2.2)]; m.build(f'st_still{z}', ao=.5)
-    bank(z, p)
+    bank(z, p); pethouse(z, p)
     for lit in (0, 1):
         m = Mesh(z); m.loft([(0, 0, 0, 1.25, 1.25), (0, 0, .16, 1.2, 1.2), (0, 0, .17, 1.0, 1.0), (0, 0, .4, .92, .92), (0, 0, .42, .72, .72), (0, 0, .3, .62, .62)], 14, S, jit=.12); turret(m, [(.0, 1.27, 1.27), (.16, 1.2, 1.2)], S, .42, .16, .03, n=14); turret(m, [(.17, 1.0, 1.0), (.4, .93, .93)], S, .3, .12, .035, n=14); [m.box(polar(i * .628 + .314, .96, .42), (.24, .24, .2), shade(S, .85 + .1 * (i % 3)), .85) for i in range(10)]
         [m.limb([polar(a, .5, .32), polar(a + .3, .06, .75)], [.09, .07], 6, '#5a4030') for a in (0, 1.05, 2.1, 3.15, 4.2, 5.25)]

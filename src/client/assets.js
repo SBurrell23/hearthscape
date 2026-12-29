@@ -6,7 +6,7 @@ export let packs = {}
 /** Values every shader in the world shares: fog of war, wind, and the see-through circle around the player. */
 export const shared = {
   uSeen: { value: null }, uFow: { value: 0 }, uSize: { value: 1 }, uTime: { value: 0 }, uMist: { value: new THREE.Color('#12131b') }, uMist2: { value: new THREE.Color('#2a2c40') },
-  uHero: { value: new THREE.Vector3(0, 0, -1e5) }, uHole: { value: 1.9 }, uNight: { value: 0 },
+  uHero: { value: new THREE.Vector3(0, 0, -1e5) }, uHole: { value: 1.9 }, uFar: { value: 0 }, uSky: { value: new THREE.Color('#cfe6f4') }, uNight: { value: 0 },
 }
 
 // Every fogged material draws unexplored land as drifting dark mist. The world position is rebuilt from view space.
@@ -18,7 +18,7 @@ THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
 #endif`
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
   varying vec3 vFowV; varying vec3 vFowW;
-  uniform sampler2D uSeen; uniform float uFow, uSize, uTime, uHole; uniform vec3 uMist, uMist2, uHero;
+  uniform sampler2D uSeen; uniform float uFow, uSize, uTime, uHole, uFar; uniform vec3 uSky, uMist, uMist2, uHero;
   float fowN(vec2 p){ return sin(p.x*.31+uTime*.23+sin(p.y*.27-uTime*.17)*1.7)*sin(p.y*.37-uTime*.19+sin(p.x*.21)*1.3)*.5+.5; }
 #endif`
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
@@ -28,6 +28,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #endif
   if (uFow > .5) { float s = texture2D(uSeen, vFowW.xz / uSize).r; float n = fowN(vFowW.xz); s = smoothstep(.12, .85, s + (n-.5)*.22);
     gl_FragColor.rgb = mix(mix(uMist, uMist2, n*n), gl_FragColor.rgb, s); }
+  if (uFar > .5) gl_FragColor.rgb = mix(gl_FragColor.rgb, uSky, smoothstep(uFar * .35, uFar, length(vFowV)));
 #endif`
 const hook = (s) => { for (const k in shared) if (k !== 'uNight') s.uniforms[k] = shared[k] }
 THREE.Material.prototype.onBeforeCompile = hook

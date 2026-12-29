@@ -138,7 +138,7 @@ export const NPCS = {}
   ['Captain Rowena Ash', 'Grim Edda', 'Patch', 'The Whisperer', 'Sir Aldous, Mostly', 'Cook Hobb', 'The Pale Lady']].forEach((l, i) => l.forEach((name, k) => { const r = 'nsgariq'[k]; NPCS[r + (i + 1)] = { zone: i + 1, name, role: r } }))
 
 // -- stations and recipes ----------------------------------------------------------------------------------------------
-export const STATIONS = { forge: { name: 'Forge' }, range: { name: 'Cooking range' }, bench: { name: 'Workbench' }, altar: { name: 'Rune altar' }, still: { name: "Alchemist's still" }, bank: { name: 'Bank' }, hearth: { name: 'Hearth' } }
+export const STATIONS = { forge: { name: 'Forge' }, range: { name: 'Cooking range' }, bench: { name: 'Workbench' }, altar: { name: 'Rune altar' }, still: { name: "Alchemist's still" }, bank: { name: 'Bank' }, pets: { name: 'Pet house' }, hearth: { name: 'Hearth' } }
 export const RECIPES = {}
 const XPL = (l) => { let z = 1; while (z < 7 && l >= BASE[z + 1]) z++; const a = BASE[z], b = BASE[z + 1] ?? 42; return XPZ[z] + ((XPZ[z + 1] ?? 100) - XPZ[z]) * Math.min(1, (l - a) / (b - a)) }
 const rec = (id, age, at, skill, level, cost, mult = 1, more = {}) => (RECIPES[id] = { id, n: 1, at, skill, level, cost, age, ...more, xp: Math.round(XPL(level) * mult) })

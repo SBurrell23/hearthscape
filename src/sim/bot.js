@@ -38,6 +38,7 @@ export class Bot {
     const key = (STORY[g.f.step]?.id ?? '') + ' | ' + (n.text ?? n.do).replace(/ \(.*/, ''); this.why[key] = (this.why[key] ?? 0) + 1
     if (g.slots - p.pack.length < 2) { if (g.atTown) { this.pause(3); g.storeAll(); if (g.slots - p.pack.length < 2) for (const s of [...p.pack]) if (!['food', 'ammunition'].includes(ITEMS[s.id].kind) || ITEMS[s.id].zone < g.reachZone - 1) g.store(s.id); if (g.slots - p.pack.length < 2) for (const s of [...p.pack].slice(8)) g.store(s.id); return } return this.walk(near(g)) }
     const z = g.atTown, pet = 'pet' + z, due = (id) => RECIPES[id]?.cost.gold ?? 0; if (z && !g.f.made[pet] && p.gold > ITEMS[pet].price + 1.15 * ((g.f.oaths[z] ? 0 : due('oath' + z)) + due('hearth' + (z + 1)))) { this.pause(6); g.buy('g' + z, pet); return }
+    if (z && g.f.made[pet] && p.gear.pet !== pet && !(ITEMS[p.gear.pet]?.zone > z)) { const s = W.towns[z].slots.pets; if (!g.nearStation('pets')) return this.walk(s, 2.4); this.pause(4); g.callPet(pet); return }
     if (n.do === 'craft') { if (n.here || (n.build ? Math.hypot(n.x - p.x, n.z - p.z) < 3.5 : g.nearStation(RECIPES[n.id].at))) { this.pause(2.5); g.craft(n.id, n.times) || this.walk(near(g)); return } return this.walk(n, 2.4) }
     if (n.do === 'equip') { this.pause(2); g.wear(n.id); return }
     if (n.do === 'fetch') { this.pause(2); g.fetch(n.id, 12); return }
