@@ -30,7 +30,7 @@ export const STORY = [
   S('staff', 1, 'Nettie\'s lesson', 'Draw essence from the wind stones, carve runes and a staff. Armour is no use against spells: beat three crown recruits with magic.', { kill: 'm1c', n: 3, style: 'magic' }, { runecraft: 3 }),
   S('armour', 1, 'Dressed for trouble', 'Make a suit of boarhide armour.', { item: 'body1', n: 1 }, { crafting: 3 }),
   S('oath1', 1, 'The Harvest Oath', 'Thistlewick will stand with you if you can feed it. Swear the oath at the hearth.', { oath: 1 }, { cooking: 4, foraging: 4 }),
-  S('bailiff', 1, 'The Bailiff', 'Bailiff Grudge, an ogre with a ledger, squats at the toll camp. When the ground turns red, move.', { kill: 'b1', n: 1 }, { combat: 5 }),
+  S('bailiff', 1, 'The Bailiff', 'Bailiff Grudge, an ogre with a ledger, squats at the toll camp.', { kill: 'b1', n: 1 }, { combat: 5 }),
   S('writ', 1, 'Papers, please', 'Forge a travel writ around the Bailiff\'s seal.', { item: 'key1', n: 1 }, { crafting: 5, alchemy: 3 }),
   S('gate1', 1, 'The toll gate', 'Show your very genuine writ at the toll gate and walk into the Gloamwood.', { gate: 1 }, { woodcutting: 5, thieving: 3 }),
 
