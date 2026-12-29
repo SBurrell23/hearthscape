@@ -10,7 +10,7 @@ import { Rig, arrow } from './rig.js'
 import { warning, warn } from './warning.js'
 import * as W from '../sim/world.js'
 import { MOBS, NODES, GATHER, ITEMS, ZONES } from '../sim/data.js'
-import { SEEN, clock } from '../sim/game.js'
+import { SEEN, SPIT, clock } from '../sim/game.js'
 const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), V2 = new THREE.Vector3(), SC = new THREE.Vector3()
 const C = (h) => new THREE.Color(h), CELL = 16, TIP = ['', '#5a5e70', '#d08a4a', '#c8ccd8', '#3a3e48', '#8a9ab0', '#ffd04a', '#b8e8ff']
 const turn = (o, want, k) => { o.rotation.y += Math.atan2(Math.sin(want - o.rotation.y), Math.cos(want - o.rotation.y)) * Math.min(1, k) }
@@ -197,7 +197,13 @@ export class View {
     if (style === 'magic') { const M = (k, o) => new THREE.MeshBasicMaterial({ color: k, transparent: true, opacity: o, toneMapped: false, depthWrite: false }); this.og ??= new THREE.IcosahedronGeometry(0.16, 1); const a = new THREE.Mesh(this.og, M('#fff', 1)), b = new THREE.Mesh(this.og, M(col, 0.5)); b.scale.setScalar(1.9); const c = new THREE.Mesh((this.tg ??= new THREE.ConeGeometry(0.17, 1.1, 7, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.55)), M(col, 0.4)); g.add(a, b, c) }
     const f = p.dir, from = new THREE.Vector3(p.x + Math.sin(f) * 0.6, W.height(p.x, p.z) + 1.25, p.z + Math.cos(f) * 0.6); g.position.copy(from); this.scene.add(g); g.visible = style !== 'magic'; this.shots.push({ g, from, m, t: 0, wait: style === 'magic' ? 0.08 : 0, col: style === 'magic' ? col : null, h: MOBS[m.type].h * 0.55 })
   }
+  /** A gob of acid from a creature's mouth, over in an arc onto the hero wherever they have got to. */
+  spit(id) {
+    const o = this.mobs.get(id)?.r.root, p = this.game.p; if (!o) return; const a = Math.atan2(p.x - o.position.x, p.z - o.position.z), M = (k, o) => new THREE.MeshBasicMaterial({ color: k, transparent: true, opacity: o, toneMapped: false, depthWrite: false }); this.ag ??= [new THREE.IcosahedronGeometry(0.17, 1), M('#e8ff9a', 1), M('#7ae02a', 0.6)]
+    const g = new THREE.Group(), core = new THREE.Mesh(this.ag[0], this.ag[1]), skin = new THREE.Mesh(this.ag[0], this.ag[2]); skin.scale.setScalar(1.7); g.add(core, skin); const from = new THREE.Vector3(o.position.x + Math.sin(a) * 1.3, o.position.y + 2.2, o.position.z + Math.cos(a) * 1.3); g.position.copy(from); this.scene.add(g); (this.gobs ??= []).push({ g, from, t: 0 })
+  }
   flight(dt) {
+    const p = this.game.p; for (const s of this.gobs ?? []) { s.t = Math.min(1, s.t + dt / SPIT); V.set(p.x, W.height(p.x, p.z) + 1, p.z); s.g.position.lerpVectors(s.from, V, s.t); s.g.position.y += Math.sin(s.t * Math.PI) * 0.7; s.g.scale.set(1, 1 + 0.25 * Math.sin(s.t * 22), 1); if (Math.random() < dt * 40) this.burst(s.g.position.x, s.g.position.y, s.g.position.z, '#a8f04a', 1, 0.6); if (s.t >= 1) { s.g.removeFromParent(); this.burst(V.x, V.y, V.z, '#a8f04a', 9, 2.4) } } if (this.gobs) this.gobs = this.gobs.filter((s) => s.t < 1)
     for (const s of this.shots) { if (s.wait > 0) { s.wait -= dt; if (s.wait > 0) continue; s.g.visible = true; this.hero.tip(s.from) } s.t += dt / 0.17; const k = Math.min(1, s.t); V.set(s.m.x, W.height(s.m.x, s.m.z) + s.h, s.m.z); s.g.lookAt(V); s.g.position.lerpVectors(s.from, V, k); if (s.col) { s.g.children[1].scale.setScalar(1.7 + Math.sin(s.t * 20) * 0.4); this.burst(s.g.position.x, s.g.position.y, s.g.position.z, s.col, 1, 0.8) } if (k >= 1) { s.g.removeFromParent(); s.done = true; if (s.col) this.burst(V.x, V.y, V.z, s.col, 10, 3) } }
     this.shots = this.shots.filter((s) => !s.done)
   }

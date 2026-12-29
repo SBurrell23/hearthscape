@@ -4,7 +4,7 @@ import * as W from './world.js'
 import { ITEMS, MAX_LEVEL, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PEACE = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PEACE = 3, PINS = 8, SPIT = 0.38 /* how long acid is in the air */, WEAK = 1.45, RESIST = 0.6
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -215,7 +215,7 @@ export class Game {
   work(dt) {
     const a = this.act; if (this.lock) return
     if (!a) { // swing back at whatever is chewing on you, once you have stopped moving and the ground is safe
-      const m = this.foe && this.mobById.get(this.foe); if (m && !m.dead && m.aggro && this.idle > 0.35 && dist(m, this.p) < 9 && this.weapon && !this.marks.some((k) => inMark(k, this.p.x, this.p.z, 0.8) || (this.p.style === 'melee' && inMark(k, m.x, m.z, 0.8)))) this.use('fight', m.id); return
+      const m = this.foe && this.mobById.get(this.foe); if (m && !m.dead && m.aggro && this.idle > 0.35 && dist(m, this.p) < (MOBS[m.type].acid ? 15 : 9) && this.weapon && !this.marks.some((k) => inMark(k, this.p.x, this.p.z, 0.8) || (this.p.style === 'melee' && inMark(k, m.x, m.z, 0.8)))) this.use('fight', m.id); return
     }
     if (a.go) { if (a.kind === 'fight' && Math.hypot(a.o.x - a.px, a.o.z - a.pz) > 1.2) this.approach(); return }
     if (a.o && a.kind !== 'station') { const at = this.spot(a.o); this.p.dir = Math.atan2(at.x - this.p.x, at.z - this.p.z); if (a.o.live) this.chase(at, dt) }
@@ -337,7 +337,7 @@ export class Game {
     const c = this.f.home ? W.towns[this.f.home].slots.portal : { ...W.START, rot: 0 }; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; this.p.hp = this.maxHp; this.p.feed = Math.max(30, this.p.feed); this.lastHurt = -99; this.reveal(true)
   }
   /** Back at its post, unhurt, the fight forgotten. */
-  settle(m) { Object.assign(m, { hp: m.max, x: m.hx, z: m.hz, tx: m.hx, tz: m.hz, aggro: false, home: false, wind: false, stuck: 0, calm: 0 }) }
+  settle(m) { Object.assign(m, { hp: m.max, x: m.hx, z: m.hz, tx: m.hx, tz: m.hz, aggro: false, home: false, wind: false, stuck: 0, calm: 0, spat: 0 }) }
   mobsStep(dt) {
     const p = this.p; let busy = !!this.rival || this.time < (this.peace ?? 0)
     for (const m of this.mobs) {
@@ -349,11 +349,12 @@ export class Game {
       if (m.home) { m.hp = Math.min(m.max, m.hp + m.max * dt * (M.boss ? 0.04 : 0.3)); m.stuck = Math.max(0, m.stuck); if (go(m.hx, m.hz, 4.5) || m.stuck > 2) { m.x = m.hx; m.z = m.hz; m.home = false; m.stuck = 0 } continue }
       if (m.aggro) {
         const lead = Math.hypot(m.x - m.hx, m.z - m.hz); if (lead > (M.boss ? 30 : 17) || d > (M.boss ? 26 : 20) || m.stuck > 4 || this.f.won) { m.aggro = false; m.home = true; m.stuck = 0; continue }
+        if (m.spat > 0) { m.spat -= dt; if (m.spat <= 0) this.hurt(M.dmg * (0.85 + this.rnd() * 0.3), m) }
         const tele = this.marks.some((k) => k.src === m.id && k.hold), sp = M.also && m.turn % 2 ? M.also : this.ward(m)[2]
-        if (!tele && d < 9.5) { m.sp -= dt; if (m.sp <= 0) { this.special(m, M, sp); m.turn++; m.sp = M.boss ? 3.4 : 4.2; continue } }
+        if (!tele && d < (M.acid ? M.range : 9.5)) { m.sp -= dt; if (m.sp <= 0) { this.special(m, M, sp); m.turn++; m.sp = M.often ?? (M.boss ? 3.4 : 4.2); continue } }
         if (tele) { m.wind = true; continue } m.wind = false
-        const reach = M.range + 0.35; if (d > reach) { if (M.speed) go(p.x, p.z, M.speed * 1.25); m.hit = Math.max(m.hit, 0.5) } else { m.dir = Math.atan2(p.x - m.x, p.z - m.z); m.stuck = 0; m.hit -= dt; if (m.hit <= 0) { m.hit = M.rate; this.emit('bite', { id: m.id }); if (this.rnd() < 0.72) this.hurt(M.dmg * (0.7 + this.rnd() * 0.6), m); else this.emit('hurt', { n: 0 }) } }
-        if (!M.speed && d > 9) { m.calm = (m.calm ?? 0) + dt; if (m.calm > 4) { m.aggro = false; m.home = true } }
+        const reach = M.range + 0.35; if (d > reach) { if (M.speed) go(p.x, p.z, M.speed * 1.25); m.hit = Math.max(m.hit, 0.5) } else { m.dir = Math.atan2(p.x - m.x, p.z - m.z); m.stuck = 0; m.hit -= dt; if (m.hit <= 0) { m.hit = M.rate; if (M.acid) { m.spat = SPIT; this.emit('acid', { id: m.id }); continue } this.emit('bite', { id: m.id }); if (this.rnd() < 0.72) this.hurt(M.dmg * (0.7 + this.rnd() * 0.6), m); else this.emit('hurt', { n: 0 }) } }
+        if (!M.speed && d > M.range) { m.calm = (m.calm ?? 0) + dt; if (m.calm > 4) { m.aggro = false; m.home = true } }
         continue
       }
       if (this.act?.kind === 'fight' && this.act.o === m && d < 9) { m.dir = Math.atan2(p.x - m.x, p.z - m.z); continue } // it has seen you coming and holds its ground
@@ -361,7 +362,7 @@ export class Game {
     }
     for (const k of this.marks) {
       k.t += dt; if (k.follow && k.t < 0.05) { k.x = p.x; k.z = p.z } if (k.t < k.dur || k.done) continue
-      const m = this.mobById.get(k.src), hit = inMark(k, p.x, p.z); k.done = true; this.emit('boom', { x: k.x, z: k.z, r: k.r, len: k.len, dir: k.dir, hit }); if (hit) this.hurt(k.dmg, m, true)
+      const m = this.mobById.get(k.src), hit = inMark(k, p.x, p.z); k.done = true; this.emit('boom', { x: k.x, z: k.z, r: k.r, len: k.len, dir: k.dir, hit, acid: MOBS[m.type].acid }); if (hit) this.hurt(k.dmg, m, true)
       if (k.dash && !m.dead) { const lane = k.shape === 'lane', L = lane ? k.len - 0.6 : Math.max(0, dist(m, k) - 1), a = lane ? k.dir : Math.atan2(k.x - m.x, k.z - m.z); for (let s = 0; s < L; s += 0.25) { const x = m.x + Math.sin(a) * 0.25, z = m.z + Math.cos(a) * 0.25; if (W.isBlocked(x, z)) break; m.x = x; m.z = z } }
     }
     this.marks = this.marks.filter((k) => !k.done)
@@ -377,6 +378,7 @@ export class Game {
     if (kind === 'slam') add(m.x, m.z, 2.7 * big, 1.25, 1); if (kind === 'charge') add(p.x, p.z, 2.4, 1.25, 1, { dash: true })
     if (kind === 'spores') { add(p.x, p.z, 2.1, 1.3, 1, { hold: false }); for (let i = 0; i < 4; i++) { const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 3; add(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 1.8, 1.4 + i * 0.15, 0.9, { hold: false }) } }
     if (kind === 'volley') for (let i = 0; i < 3; i++) add(p.x + (this.rnd() - 0.5) * i * 3, p.z + (this.rnd() - 0.5) * i * 3, 1.9, 1.25 + i * 0.45, 0.85, { hold: false })
+    if (kind === 'downpour') for (let i = 0; i < 6; i++) { const w = i >> 1; const a = this.rnd() * 6.28, r = i % 2 ? 3 + this.rnd() * 1.8 : w * 1.3 * this.rnd(); add(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 1.9, 1.25 + w * 0.5, 0.42, { hold: false }) }
     if (kind === 'quake') add(m.x, m.z, 5, 1.8, 1.1)
   }
 
@@ -474,7 +476,7 @@ export class Game {
   }
   /** Fights are hard: before setting out for one, have something to eat with you. */
   packed(type) {
-    const M = MOBS[type], want = M.boss ? 6 : 3, isFood = (id) => ITEMS[id].kind === 'food', n = this.p.pack.reduce((a, s) => a + (isFood(s.id) ? s.n : 0), 0); if ((!this.f.hearths[1] && !M.boss) || n >= want || this.rival || this.mobs.some((m) => m.type === type && !m.dead && dist(m, this.p) < 25)) return null
+    const M = MOBS[type], want = M.acid ? 8 : M.boss ? 6 : 3, isFood = (id) => ITEMS[id].kind === 'food', n = this.p.pack.reduce((a, s) => a + (isFood(s.id) ? s.n : 0), 0); if ((!this.f.hearths[1] && !M.boss) || n >= want || this.rival || this.mobs.some((m) => m.type === type && !m.dead && dist(m, this.p) < 25)) return null
     const say = `Bring food to ${M.boss ? 'a boss' : 'the fight'} (${n}/${want}).`, best = Object.keys(this.p.bank).filter((id) => this.p.bank[id] > 0 && isFood(id)).sort((a, b) => ITEMS[b].heal - ITEMS[a].heal)[0]; if (best) { const b = this.stationsOf('bank').sort((a, b) => this.eta(a) - this.eta(b))[0]; if (b) return { do: 'bank', id: best, x: b.x, z: b.z, text: `${say} Take some from your bank` } }
     let z = this.reachZone; while (z > 1 && (this.lv('cooking') < RECIPES['grill' + z].level || !this.toolsFor('grill' + z))) z--
     const g = this.make('grill' + z, want + 2 - n, 1); return g && { ...g, text: `${say} ${g.text}` }
