@@ -59,16 +59,18 @@ export function waterChunk(cx, cz) {
         float glint=pow(max(dot(up,normalize(eye+sunDir)),0.),190.); c+=sunCol*smoothstep(.25,.75,glint)*.85*(1.-scum*.7);
         float alpha=mix(mix(.5,.8,scum),.95,smoothstep(0.,2.2,d)); c*=1.-scum*.22;
         // foam: a ragged line on the bank and two that wash in behind it
-        float lap=sin(off*3.1+T*.8*slow+far.a*9.), rag=a.a*.55+b.r*.5+b.a*.25, foam=smoothstep(.2,.02,off+(rag-.6)*.42+.07*sin(T*.9+w.x*.5)); foam=max(foam,smoothstep(.8,1.,lap)*smoothstep(2.3,.5,off)*smoothstep(.5,.85,rag)*.5);
+        float lap=sin(off*3.1+T*.8*slow+far.a*9.), rag=a.a*.55+b.r*.5+b.a*.25, foam=smoothstep(.5,.2,abs(off-.42+(rag-.6)*.7+.09*sin(T*.9+w.x*.5))*2.2)*smoothstep(.38,.72,rag+(far.a-.5)*.5)*.6; foam=max(foam,smoothstep(.8,1.,lap)*smoothstep(2.3,.5,off)*smoothstep(.5,.85,rag)*.5);
         // bog scum and ice lie on top in patches
         float mat=smoothstep(.47,.52,far.a*.35+a.a*.5+b.a*.15+smoothstep(2.2,0.,off)*.12)*scum; c=mix(c,mix(vec3(.17,.23,.035),vec3(.33,.4,.07),a.r*.6+b.a*.5),mat*.85); alpha=mix(alpha,1.,mat*.7); foam*=1.-scum*.55;
         vec4 floe=texture2D(uPat,w*.036+vec2(T*.0012,0.)); float crack=smoothstep(.2,.42,floe.r), sheet=ice*smoothstep(.47,.5,floe.a*.62+far.a*.18+smoothstep(3.4,0.,off)*.24)*(1.-crack), rim=ice*smoothstep(.43,.47,floe.a*.62+far.a*.18+smoothstep(3.4,0.,off)*.24)*(1.-smoothstep(.1,.3,floe.r))-sheet;
         c=mix(c,vec3(.72,.87,.96)*(.86+n*.26),sheet*.86); c+=max(rim,0.)*.1; alpha=mix(alpha,1.,sheet); foam*=1.-sheet;
-        c=mix(c,mix(vec3(.93,.98,.97),vec3(.5,.55,.22),scum),clamp(foam,0.,1.)*.88); alpha=mix(alpha,1.,clamp(foam,0.,1.)*.8); c*=light;
+        c=mix(c,mix(vec3(.93,.98,.97),vec3(.5,.55,.22),scum),clamp(foam,0.,1.)*.88); alpha=mix(alpha,1.,clamp(foam,0.,1.)*.8); c*=mix(light,light*light,scum);
         // lava: dark crust drifting on a glow that shows through the cracks and along the bank
         if(lava>.01){ vec4 q=texture2D(uPat,w*.052+lean*.035+vec2(T*.0035,T*.002)), z=texture2D(uPat,w*.11-lean*.03-vec2(T*.002,T*.004)); float beat=.88+.12*sin(T*.8+far.a*12.), heat=clamp(smoothstep(.12,.95,q.r)*.86+z.r*.16+smoothstep(.95,.0,off+(n-.5)*.9)*.75+smoothstep(.62,.8,far.a)*.35,0.,1.3)*beat;
           vec3 l=mix(vec3(.085,.022,.018)*(1.+n*1.2),vec3(.78,.09,.012),smoothstep(.04,.42,heat)); l=mix(l,vec3(1.,.36,.035),smoothstep(.4,.85,heat)); l=mix(l,vec3(1.,.82,.34),smoothstep(.88,1.3,heat)); c=mix(c,l,lava); alpha=mix(alpha,1.,lava); }
-        gl_FragColor=vec4(c,alpha);
+        // thin out to nothing on the bank, so the wet ground shows through and there is no hard line
+        float edge=off+(n-.5)*.35+.05*sin(T*.9+w.x*.5+w.y*.4), fade=smoothstep(mix(-.12,-.2,lava),mix(.9,.4,lava),edge)*smoothstep(-.02,.16,vD); c=mix(c,vec3(.62,.07,.012),lava*(1.-fade)*.8);
+        gl_FragColor=vec4(c,alpha*fade);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,

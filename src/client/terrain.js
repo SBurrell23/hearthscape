@@ -39,7 +39,7 @@ function soil() {
         float bare = clamp(vEarth.a + smoothstep(.05, .9, shade.g) * .62 * (1. - vEarth.a), 0., 1.), edge = (a.r - .5) * 1.1 * vKind.x + (b.r - .5) * .9 + (wide.r - .5) * .7; bare = smoothstep(.3, .7, bare + edge * (1. - abs(bare * 2. - 1.)));
         float grass = vKind.x * (1. - bare), wave = sin(dot(w, vec2(3.1, 5.2)) + sin(w.x * .7 + w.y * .3) * 1.6 + sin(w.y * 1.3) * .5 + wide.r * 5.), rip = vKind.y * (1. - bare * .6);
         float tone = 1. + (a.r - .5) * .62 * grass + (b.r - .5) * .6 * (1. - grass * .8) + (wide.r - .5) * .34 + wave * .06 * rip;
-        diffuseColor.rgb *= mix(vColor.rgb, vEarth.rgb, bare) * tone * (1. - .58 * shade.r);
+        diffuseColor.rgb *= mix(vColor.rgb, vEarth.rgb, bare) * tone * (1. - .58 * shade.r) * mix(1., .66, smoothstep(.02, -.3, vFowW.y + (b.r - .5) * .22 + (wide.r - .5) * .3)); // damp, and darker, just above the water
         lean = (a.gb - .5) * .9 * grass + (b.gb - .5) * .75 * (1. - grass) + vec2(.51, .86) * wave * .2 * rip; }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - (viewMatrix * vec4(lean.x, 0., lean.y, 0.)).xyz);')
   }
