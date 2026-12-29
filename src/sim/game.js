@@ -200,7 +200,7 @@ export class Game {
     if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt); this.turnLock(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
     if ((this.tick = (this.tick ?? 0) + dt) > 0.25) { this.tick = 0; const t = this.atTown; if (t && !this.f.met['t' + t]) { this.f.met['t' + t] = true; this.emit('town', { z: t }) } this.checkStory(); this.checkTasks(); this.tidy() }
   }
-  get speed() { return 4.9 * (this.buff('swift') || this.buff('phoenix') ? 1.25 : 1) * (this.p.feed <= 0 ? 0.88 : 1) }
+  get speed() { return 4.9 * (this.buff('phoenix') ? 1.25 : this.buff('swift') ? 1.15 : 1) * (this.p.feed <= 0 ? 0.88 : 1) }
   move(dt) {
     const p = this.p; let d = this.speed * dt; p.moving = false
     if (this.steer) { const [dx, dz] = this.steer, L = Math.hypot(dx, dz), nx = p.x + (dx / L) * d, nz = p.z + (dz / L) * d; p.dir = Math.atan2(dx, dz); if (!W.isBlocked(nx, nz)) { p.x = nx; p.z = nz; p.moving = true } else if (!W.isBlocked(nx, p.z)) { p.x = nx; p.moving = true } else if (!W.isBlocked(p.x, nz)) { p.z = nz; p.moving = true } this.idle = 0; return }
