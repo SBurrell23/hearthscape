@@ -157,7 +157,7 @@ Z.forEach((t) => {
   rec('bar' + t, t, 'forge', 'smithing', t === 1 ? 1 : l + 1, { ['ore' + t]: 2, ...FUEL[t] }, 1.5); rec('helm' + t, t, 'forge', 'smithing', l + 2, { ['bar' + t]: 2, ['hide' + t]: 1 }, 3)
   rec('body' + t, t, 'bench', 'crafting', l + 2, { ['hide' + t]: 5, ['fib' + t]: 4 }, 5); rec('cloak' + t, t, 'bench', 'crafting', l + 1, { ['crit' + t]: 4, ['fib' + t]: 3 }, 3.2); rec('amulet' + t, t, 'bench', 'crafting', l + 3, { ['gem' + t]: 1, ['bar' + t]: 1 }, 3); rec('trink' + t, t, 'bench', 'crafting', t === 1 ? 2 : l, { ['fib' + t]: 2, ['wood' + t]: 1 }, 2.1)
   rec('grill' + t, t, 'range', 'cooking', l, { ['fish' + t]: 1 }, 1.15); rec('dish' + t, t, 'range', 'cooking', l + 3, { ['fish' + t]: 1, ['crop' + t]: 2 }, 2.4)
-  rec('rune' + t, t, 'altar', 'runecraft', l, { ['ess' + t]: 2 }, 1.7, { n: 12 }); if (t > 1) rec('arrow' + t, t, 'bench', 'fletching', l, { ['wood' + t]: 1, ['crit' + t]: 1, ['bar' + (t - 1)]: 1 }, 2.6, { n: 25 })
+  rec('rune' + t, t, 'altar', 'runecraft', l, { ['ess' + t]: 2 }, 1.7, { n: 12 }); if (t > 1) rec('arrow' + t, t, 'bench', 'fletching', l, { ['wood' + t]: 1, ['crit' + t]: 1, ['bar' + (t - 1)]: 1 }, 2.6, { n: 15 })
   rec('potion' + t, t, 'still', 'alchemy', t === 1 ? 1 : l, [{}, { herb1: 2 }, { herb2: 2, crit1: 1 }, { herb3: 2, odd3: 1 }, { herb4: 2, gem2: 1 }, { herb5: 2, gem1: 2 }, { herb6: 2, hide4: 1 }, { herb7: 2, crit7: 1 }][t], 1.9)
 })
 rec('steak', 1, 'range', 'cooking', 2, { meat: 1 }, 1.1); rec('nails', 1, 'forge', 'smithing', 2, { bar1: 1 }, 1.4, { n: 6 })
