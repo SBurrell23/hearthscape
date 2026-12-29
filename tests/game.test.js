@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, CYCLE, STUN, WARY } from '../src/sim/game.js'
 import { Bot } from '../src/sim/bot.js'
+import { inMark, wayOut } from '../src/sim/ground.js'
 import * as W from '../src/sim/world.js'
 import { SKILL_IDS, SKILLS, ZONES, RECIPES, ITEMS, SOURCES, SHOP, NODES, MOBS, NPCS, STYLES, needsOf, xpFor, priceOf, sellOf } from '../src/sim/data.js'
 import { STORY, TASKS, HELLO } from '../src/sim/quests.js'
@@ -75,3 +76,13 @@ test('a boss calls for a weapon made in its own land: iron for the Weaver, not b
   assert.match(g.guide().text, /iron sword/); g.p.gear.sword = 'sword2'; assert.match(g.guide().text, /iron sword/); g.p.gear.sword = 'sword3'; assert.doesNotMatch(g.guide().text, /sword/)
   g.p.gear.sword = 'sword1'; g.p.xp.smithing = xpFor(7); assert.match(g.guide().text, /bronze sword/); shut()
 })
+/** A hero of the right level for a creature, standing in front of it with nothing else in the way. */
+const duel = (type, off = 2) => { const g = new Game(), M = MOBS[type]; for (const s of SKILL_IDS) g.p.xp[s] = xpFor(M.level); for (const s of ['body', 'helm']) if (M.zone > 1) g.p.gear[s] = s + (M.zone - 1); g.p.hp = g.maxHp; const m = g.mobs.find((q) => q.type === type); for (let a = 0; a < 6.3; a += 0.3) { g.p.x = m.x + Math.sin(a) * off; g.p.z = m.z + Math.cos(a) * off; if (!W.isBlocked(g.p.x, g.p.z)) break } g.rouse(m); return [g, m, M] }
+test('every creature has a ground attack: standing in it hurts badly, stepping off is always possible', () => { for (const id in MOBS) { const M = MOBS[id]; for (const kind of new Set([M.special, M.also, ...(M.phases ?? []).map((q) => q[2])].filter(Boolean))) {
+  const [g, m] = duel(id); g.special(m, M, kind); assert.ok(g.marks.length, id + kind); const k = g.marks[0]; assert.ok(inMark(k, g.p.x, g.p.z), `${id} ${kind} covers you`); const out = wayOut(g.marks.filter((q) => q.t >= 0), g.p.x, g.p.z, W.isBlocked); assert.ok(out, id + kind); assert.ok(Math.hypot(out[0] - g.p.x, out[1] - g.p.z) / 4.9 + 0.3 < k.dur, `${id} ${kind} can be dodged`)
+  const full = g.p.hp; g.events.length = 0; m.hit = 99; while (!k.done) { g.p.gear.sword = null; g.act = null; g.foe = null; m.hit = 99; g.step(0.05) } const lost = g.events.filter((e) => e.t === 'hurt' && e.big)[0].n / full; assert.ok(lost > (M.level < 2 ? 0.2 : 0.25) && lost < 0.75, `${id} ${kind} takes ${lost}`)
+} } })
+test('fights are one against one', () => { const [g, m] = duel('m2a'), pack = g.mobs.filter((q) => q !== m && q.type === 'm2a'); g.p.xp.vitality = xpFor(50); g.p.gear.sword = 'sword1'; m.hp = m.max = 9999; pack.forEach((q, i) => { q.x = g.p.x + 1 + i * 0.2; q.z = g.p.z + 1 }); for (let i = 0; i < 400; i++) { g.p.hp = 99; g.step(0.05); assert.ok(g.mobs.filter((q) => q.aggro).length <= 1); assert.ok(g.marks.every((k) => k.src === m.id)) } assert.equal(g.use('fight', pack[0].id), false); assert.equal(g.rival, m)
+  m.hp = 0; g.slay(m, MOBS.m2a); for (let i = 0; i < 40; i++) g.step(0.05); assert.equal(g.rival, undefined, 'a moment to breathe'); g.p.hp = g.maxHp; assert.equal(g.use('fight', pack[0].id), true) })
+test('a second creature cannot help in a boss fight, and running away ends a fight', () => { const [g, m] = duel('b2'); assert.equal(g.rival, m); g.mobs.forEach((q) => { if (q.type === 'm2a') { q.x = g.p.x + 1; q.z = g.p.z } }); g.p.xp.vitality = xpFor(50); for (let i = 0; i < 200; i++) { g.p.hp = 99; g.step(0.05) } assert.deepEqual(g.mobs.filter((q) => q.aggro), [m]); g.p.x = m.hx + 60; g.step(0.05); assert.equal(m.aggro, false) })
+test('you never freeze just out of range of what you are shooting at', () => { const g = new Game(), m = g.mobs.find((q) => q.id === 'm1b_mobB_0'); g.p.gear.bow = 'bow1'; g.p.style = 'ranging'; g.add('arrow1', 50); Object.assign(m, { x: 58.4, z: 356, wait: 99 }); g.p.x = 63.883; g.p.z = 360.883; g.use('fight', m.id); let shot = false; for (let i = 0; i < 100 && !shot; i++) { m.x = 58.4; m.z = 356; g.step(0.05); shot = g.events.some((e) => e.t === 'attack') } assert.ok(shot) })

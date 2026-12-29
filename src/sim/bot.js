@@ -1,18 +1,19 @@
 // A middling human: follows the guide arrow, reads menus, reacts late, misses some dodges.
 import { MOBS, ITEMS, RECIPES, NODES, STYLES } from './data.js'
 import { STORY, TASKS } from './quests.js'
+import { inMark, wayOut } from './ground.js'
 import * as W from './world.js'
 const TASK = Object.fromEntries(TASKS.map((t) => [t.id, t]))
 export class Bot {
-  constructor(game, o = {}) { this.g = game; this.o = { dodge: 0.65, think: 1, ...o }; this.wait = 0; this.why = {}; this.last = game.f.step }
+  constructor(game, o = {}) { this.g = game; this.o = { dodge: 0.7, think: 1, ...o }; this.wait = 0; this.why = {}; this.last = game.f.step }
   pause(s) { this.wait = Math.max(this.wait, s * this.o.think * (0.7 + Math.random() * 0.6)) }
   step(dt) {
     const g = this.g, p = g.p, a = g.act; if (g.stunned) return
     if (g.lock) { const l = g.lock; l.aim ??= l.from + l.wide * (Math.random() * 1.3 - 0.15); if (l.n !== l.was) { l.was = l.n; l.aim = l.from + l.wide * (Math.random() * 1.3 - 0.15) } if (l.at >= l.aim) g.pick(); return }
     if (g.f.step !== this.last) { this.last = g.f.step; this.pause(9) }
     // dodge
-    const m = g.marks.find((k) => Math.hypot(k.x - p.x, k.z - p.z) < k.r + 0.2); if (m) { if (m.dodge === undefined) m.dodge = Math.random() < this.o.dodge ? 0.35 + Math.random() * 0.25 : 99; if (m.t > m.dodge && !this.fleeing) { this.fleeing = true; let b = null, bd = 1e9; for (let i = 0; i < 16; i++) { const t = i * 0.3927, x = m.x + Math.sin(t) * (m.r + 0.9), z = m.z + Math.cos(t) * (m.r + 0.9), d = Math.hypot(x - p.x, z - p.z); if (!W.isBlocked(x, z) && !g.marks.some((k) => Math.hypot(k.x - x, k.z - z) < k.r) && d < bd) { bd = d; b = [x, z] } } if (b) g.moveTo(...b) } return } this.fleeing = false
-    if (p.hp < g.maxHp * 0.45 && g.time > g.eatT && p.pack.some((s) => ITEMS[s.id].heal)) g.eat(); if (p.feed < 25 && g.time > g.eatT) { const f = p.pack.find((s) => ITEMS[s.id].feed); if (f) g.eat(f.id) }
+    const m = g.marks.find((k) => inMark(k, p.x, p.z, 0.2)); if (m) { if (m.dodge === undefined) m.dodge = Math.random() < this.o.dodge ? 0.35 + Math.random() * 0.25 : 99; if (m.t > m.dodge && !this.fleeing) { this.fleeing = true; const b = wayOut(g.marks, p.x, p.z, W.isBlocked); if (b) g.moveTo(...b) } return } this.fleeing = false
+    if (p.hp < g.maxHp * 0.55 && g.time > g.eatT && p.pack.some((s) => ITEMS[s.id].heal)) g.eat(); if (p.feed < 25 && g.time > g.eatT) { const f = p.pack.find((s) => ITEMS[s.id].feed); if (f) g.eat(f.id) }
     if (a?.kind === 'fight') { const s = g.bestStyle(a.o.type), want = this.goal?.do === 'fight' && this.goal.mob === a.o.type && STORY[g.f.step]?.goal.style; if (want ? p.style !== want : s && s !== p.style && a.o.boss !== 0 && Math.random() < dt * 0.6) g.setStyle(want || s) }
     if (this.wait > 0) { this.wait -= dt; return }
     if (a || g.path.length || (g.foe && g.mobById.get(g.foe)?.aggro && !g.mobById.get(g.foe).dead)) { if (this.goal?.do === 'gather' && a?.kind === 'gather' && this.done()) g.stop(); else return }
@@ -40,6 +41,7 @@ export class Bot {
     if (n.do === 'equip') { this.pause(2); g.wear(n.id); return }
     if (n.do === 'fetch') { this.pause(2); g.fetch(n.id, 12); return }
     if (this.beam(n)) return
+    if (n.do === 'bank') { if (g.atTown) { this.pause(2); if (g.fetch(n.id, 8) === false) this.pause(1); return } return this.walk(near(g)) }
     if (n.do === 'go') return this.walk(n)
     if (n.do === 'fight') { const m = g.mobById.get(n.id); if (m.dead) return this.walk({ x: m.hx, z: m.hz }, 6); if (n.style !== p.style) g.setStyle(n.style); return g.use('fight', n.id) }
     if (n.do === 'talk' && g.f.met[n.id] && Math.hypot(n.x - p.x, n.z - p.z) <= 2.2) { const l = g.offers(+n.id[1]).filter((t) => t.npc === n.id); if (l.length) { this.pause(6); for (const t of l) g.accept(t.id); return } }

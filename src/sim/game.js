@@ -1,9 +1,10 @@
 // The rules. No graphics or browser code: commands go in, state and events come out, so a bot can play it too.
+import { inMark } from './ground.js'
 import * as W from './world.js'
 import { ITEMS, MAX_LEVEL, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PINS = 8, WEAK = 1.45, RESIST = 0.6
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PEACE = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -103,6 +104,8 @@ export class Game {
   siteOf(id) { return W.towns[+id.at(-1)].slots.hearth }
   canTimes(id) { let n = 99; for (const [k, c] of Object.entries(RECIPES[id].cost)) n = Math.min(n, Math.floor(this.has(k) / c)); return n }
 
+  /** The one creature you are fighting. Fights are one against one: until it is dead or left behind, nothing else joins in. */
+  get rival() { return this.mobs.find((m) => m.aggro && !m.dead) }
   // -- commands ---------------------------------------------------------------------------------------------------------
   stop() { this.act = null; this.lock = null; this.path = []; this.steer = null }
   moveTo(x, z, limit = 60000) { this.stop(); this.foeHold = this.time + 0.5; this.path = W.findPath(this.p.x, this.p.z, x, z, 0, limit) ?? [] }
@@ -116,7 +119,7 @@ export class Game {
   setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } this.act = null; this.lock = null; this.path = []; this.steer = [dx, dz] }
   /** Walk to something and use it. */
   use(kind, id, want) {
-    const o = this.find(kind, id); if (!o || this.stunned) return false; if (['gather', 'fight', 'study'].includes(kind) && this.act?.kind === kind && this.act.id === id) return true; this.stop(); this.act = { kind, id, o, t: 0, go: true }; if (kind === 'fight') this.foe = id
+    const o = this.find(kind, id); if (!o || this.stunned) return false; if (['gather', 'fight', 'study'].includes(kind) && this.act?.kind === kind && this.act.id === id) return true; if (kind === 'fight') { const r = this.rival; if (r && r !== o) { this.foe = r.id; this.say(`Finish your fight with ${MOBS[r.type].boss ? MOBS[r.type].name : `the ${MOBS[r.type].name.toLowerCase()}`} first.`, 'bad'); return false } } this.stop(); this.act = { kind, id, o, t: 0, go: true }; if (kind === 'fight') this.foe = id
     if (kind === 'gather' && o.back && NODES[o.type].skill === 'thieving') { this.say(`${NODES[o.type].kind === 'folk' ? 'Those pockets are empty, and their owner is watching you.' : 'Nothing left to take.'} Come back in ${Math.ceil(o.back - this.time)} seconds.`, 'bad'); this.act = null; return false }
     if (kind === 'gather') { const why = this.gatherBlock(o); if (why) { this.say(why, 'bad'); this.act = null; return false } this.act.want = want ?? this.wanted(o.type) }
     return this.approach()
@@ -132,6 +135,7 @@ export class Game {
   approach() {
     const a = this.act, r = this.range(); if (dist(this.p, a.o) <= r) { this.path = []; if (a.go) { a.go = false; this.ready(a) } return true }
     const p = W.findPath(this.p.x, this.p.z, a.o.x, a.o.z, r - 0.15); if (!p) { this.say('You cannot get there from here.', 'bad'); this.act = null; return false }
+    if (!p.length) p.push([Math.floor(this.p.x) + 0.5, Math.floor(this.p.z) + 0.5]) // the middle of this very tile is near enough, its edge is not
     this.path = p; a.go = true; a.px = a.o.x; a.pz = a.o.z; return true
   }
   gatherBlock(n) {
@@ -186,7 +190,7 @@ export class Game {
   step(dt) {
     this.time += dt; const p = this.p; if (this.f.recall > 0) this.f.recall -= dt
     for (const k in p.buffs) if ((p.buffs[k] -= dt) <= 0) { delete p.buffs[k]; this.say(`${BUFFS[k][0]} wears off.`) }
-    p.feed = Math.max(0, p.feed - dt / 15); const calm = this.time - this.lastHurt > 6; p.hp = Math.min(this.maxHp, p.hp + dt * this.maxHp * (p.feed > 40 ? 0.007 : p.feed > 0 ? 0.0035 : 0) * (calm ? 2.6 : 0.6))
+    p.feed = Math.max(0, p.feed - dt / 15); const calm = this.time - this.lastHurt > 6; p.hp = Math.min(this.maxHp, p.hp + dt * this.maxHp * (p.feed > 40 ? 0.007 : p.feed > 0 ? 0.0035 : 0) * (calm ? 1.7 : 0.4))
     if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt); this.turnLock(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
     if ((this.tick = (this.tick ?? 0) + dt) > 0.25) { this.tick = 0; const t = this.atTown; if (t && !this.f.met['t' + t]) { this.f.met['t' + t] = true; this.emit('town', { z: t }) } this.checkStory(); this.checkTasks(); this.tidy() }
   }
@@ -203,7 +207,7 @@ export class Game {
   work(dt) {
     const a = this.act; if (this.lock) return
     if (!a) { // swing back at whatever is chewing on you, once you have stopped moving and the ground is safe
-      const m = this.foe && this.mobById.get(this.foe); if (m && !m.dead && m.aggro && this.idle > 0.35 && dist(m, this.p) < 9 && this.weapon && !this.marks.some((k) => Math.hypot(k.x - this.p.x, k.z - this.p.z) < k.r + 1.2 || (this.p.style === 'melee' && Math.hypot(k.x - m.x, k.z - m.z) < k.r + 1))) this.use('fight', m.id); return
+      const m = this.foe && this.mobById.get(this.foe); if (m && !m.dead && m.aggro && this.idle > 0.35 && dist(m, this.p) < 9 && this.weapon && !this.marks.some((k) => inMark(k, this.p.x, this.p.z, 0.8) || (this.p.style === 'melee' && inMark(k, m.x, m.z, 0.8)))) this.use('fight', m.id); return
     }
     if (a.go) { if (a.kind === 'fight' && Math.hypot(a.o.x - a.px, a.o.z - a.pz) > 1.2) this.approach(); return }
     if (a.o && a.kind !== 'station') this.p.dir = Math.atan2(a.o.x - this.p.x, a.o.z - this.p.z)
@@ -243,14 +247,17 @@ export class Game {
   strike(m) {
     const M = MOBS[m.type], st = this.p.style, S = STYLES[st], w = this.weapon, [weak, resist] = this.ward(m), am = this.ammoFor()
     if (S.ammo && !am) { this.say(`You are out of ${S.ammo}s.`, 'bad'); this.emit('sound', { s: 'full' }); if (this.p.gear.sword) this.setStyle('melee'); else this.act = null; return }
-    m.aggro = true; m.calm = 0; this.nextHit = this.time + SWING; this.emit('attack', { style: st, id: m.id, tier: am ? +am.at(-1) : 0 })
+    if (!m.aggro) this.rouse(m); m.calm = 0; this.nextHit = this.time + SWING; this.emit('attack', { style: st, id: m.id, tier: am ? +am.at(-1) : 0 })
     let n = (w?.power ?? 2) * (1 + (this.lv('combat') + this.lv(st)) * 0.01) * (0.8 + this.rnd() * 0.4) * 1.3; if (this.buff('fury') || this.buff('phoenix')) n *= 1.25; n *= 1 + (ITEMS[this.p.gear.amulet]?.boost ?? 0)
     if (am) { n *= clamp(1 + (+am.at(-1) - w.tier) * 0.06, 0.7, 1.06); if (!(S.ammo === 'arrow' && this.rnd() < 0.55)) this.spend(am, 1) }
     const eff = st === weak ? 'weak' : st === resist ? 'resist' : ''; n *= eff === 'weak' ? WEAK : eff ? RESIST : 1
     n = Math.max(1, Math.round(n)); m.hp -= n; this.emit('hit', { id: m.id, n, eff })
     if (m.hp <= 0) this.slay(m, M); else if (M.phases && this.ward(m)[0] !== weak) { const k = this.ward(m)[0]; m.sp = 1; this.emit('ward', { id: m.id, weak: k }); this.say(`His ward shifts! Now he fears ${STYLES[k].weak}.`, 'lore') }
   }
+  /** A creature turns on you. Its first big attack comes soon. */
+  rouse(m) { m.aggro = true; m.calm = 0; m.sp = MOBS[m.type].boss ? 3 : 2 + this.rnd(); m.turn = 0; if (this.act?.kind === 'fight' && this.act.o !== m) this.stop(); this.foe = m.id; this.emit('aggro', { id: m.id }) }
   slay(m, M) {
+    this.peace = this.time + PEACE
     const st = this.p.style; m.dead = this.time + (M.boss ? 240 : 32); m.aggro = false; m.hp = 0; this.marks = this.marks.filter((k) => k.src !== m.id); if (this.act?.o === m) this.act = null; this.foe = null
     this.emit('death', { id: m.id }); const x = XPZ[M.zone] * (M.boss ? 14 : 2.7 + (m.type.endsWith('b') ? 0.7 : 0)); this.gain(st, x); this.gain('vitality', x * 0.55)
     for (const [id, c] of Object.entries(M.drops)) if (this.rnd() < c) this.give(id, 1); if (M.gold) this.earn(M.gold * (M.boss ? 1 : 0.7 + this.rnd() * 0.6))
@@ -290,9 +297,9 @@ export class Game {
   crown() { const s = STORY[this.f.step]; if (!s?.goal.crown || this.missing(s).length || dist(W.towns[1].slots.hearth, this.p) > 4.5) return false; this.f.won = true; this.f.wonAt = this.time; this.f.step = STORY.length; this.spend('boss7', Math.min(1, this.has('boss7'))); this.emit('won'); return true }
 
   nodesStep() { if ((this.nt = (this.nt ?? 0) + 1) % 5) return; for (const n of this.nodes) if (n.back && n.back < this.time) { n.back = 0; n.left = this.hits(n); this.emit('grown', { id: n.id }) } }
-  hurt(n, src) {
+  hurt(n, src, big) {
     n *= 1 - this.armour / (this.armour + 60); if (this.buff('stone')) n *= 0.65; else if (this.buff('guard')) n *= 0.75
-    n = Math.max(1, Math.round(n)); this.p.hp -= n; this.lastHurt = this.time; this.emit('hurt', { n }); if (src && !this.act && !this.foe) this.foe = src.id
+    n = Math.max(1, Math.round(n)); this.p.hp -= n; this.lastHurt = this.time; this.emit('hurt', { n, big }); if (src && !this.act && !this.foe) this.foe = src.id
     if (this.act && ['gather', 'study', 'craft'].includes(this.act.kind) && src) this.foe = src.id
     if (this.p.hp <= 0) this.die()
   }
@@ -303,18 +310,18 @@ export class Game {
     const c = this.f.home ? W.towns[this.f.home].slots.portal : { ...W.START, rot: 0 }; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; this.p.hp = this.maxHp; this.p.feed = Math.max(30, this.p.feed); this.lastHurt = -99; this.reveal(true)
   }
   mobsStep(dt) {
-    const p = this.p
+    const p = this.p; let busy = !!this.rival || this.time < (this.peace ?? 0)
     for (const m of this.mobs) {
       const M = MOBS[m.type]
       if (m.dead) { if (this.time > m.dead) { Object.assign(m, { dead: 0, hp: m.max, x: m.hx, z: m.hz, aggro: false, home: false }); this.emit('spawn', { id: m.id }) } continue }
       const d = dist(m, p); m.moving = false; if (d > 34 && !m.aggro) continue
-      if (!m.aggro && !m.home && M.sight && d < M.sight && (M.boss ? this.f.step >= STORY.findIndex((s) => s.goal.kill === m.type) || d < 5 : this.lv('combat') < M.level + 9) && !this.f.won && !this.atTown) { m.aggro = true; m.calm = 0; this.emit('aggro', { id: m.id }) }
+      if (!busy && !m.aggro && !m.home && M.sight && !(this.act?.kind === 'fight' && this.act.o !== m && dist(this.act.o, p) < 10) && d < M.sight && (M.boss ? this.f.step >= STORY.findIndex((s) => s.goal.kill === m.type) || d < 5 : this.lv('combat') < M.level + 9) && !this.f.won && !this.atTown) { busy = true; this.rouse(m) }
       const go = (x, z, v) => { const L = Math.hypot(x - m.x, z - m.z); if (L < 0.05) return true; const s = Math.min(L, v * dt), nx = m.x + ((x - m.x) / L) * s, nz = m.z + ((z - m.z) / L) * s; m.dir = Math.atan2(x - m.x, z - m.z); if (M.boss || !W.isBlocked(nx, nz)) { m.x = nx; m.z = nz } else if (!W.isBlocked(nx, m.z) && Math.abs(x - m.x) > 0.2) m.x = nx; else if (!W.isBlocked(m.x, nz) && Math.abs(z - m.z) > 0.2) m.z = nz; else { m.stuck += dt; return false } m.moving = true; return L <= s }
       if (m.home) { m.hp = Math.min(m.max, m.hp + m.max * dt * (M.boss ? 0.04 : 0.3)); m.stuck = Math.max(0, m.stuck); if (go(m.hx, m.hz, 4.5) || m.stuck > 2) { m.x = m.hx; m.z = m.hz; m.home = false; m.stuck = 0 } continue }
       if (m.aggro) {
         const lead = Math.hypot(m.x - m.hx, m.z - m.hz); if (lead > (M.boss ? 30 : 17) || d > (M.boss ? 26 : 20) || m.stuck > 4 || this.f.won) { m.aggro = false; m.home = true; m.stuck = 0; continue }
-        const tele = this.marks.some((k) => k.src === m.id && k.hold), sp = this.ward(m)[2]
-        if (sp && !tele && d < 8) { m.sp -= dt; if (m.sp <= 0) { this.special(m, M, sp); m.sp = M.boss ? 5.2 : 7.5 } }
+        const tele = this.marks.some((k) => k.src === m.id && k.hold), sp = M.also && m.turn % 2 ? M.also : this.ward(m)[2]
+        if (!tele && d < 9.5) { m.sp -= dt; if (m.sp <= 0) { this.special(m, M, sp); m.turn++; m.sp = M.boss ? 3.4 : 4.2; continue } }
         if (tele) { m.wind = true; continue } m.wind = false
         const reach = M.range + 0.35; if (d > reach) { if (M.speed) go(p.x, p.z, M.speed * 1.25); m.hit = Math.max(m.hit, 0.5) } else { m.dir = Math.atan2(p.x - m.x, p.z - m.z); m.stuck = 0; m.hit -= dt; if (m.hit <= 0) { m.hit = M.rate; this.emit('bite', { id: m.id }); if (this.rnd() < 0.72) this.hurt(M.dmg * (0.7 + this.rnd() * 0.6), m); else this.emit('hurt', { n: 0 }) } }
         if (!M.speed && d > 9) { m.calm = (m.calm ?? 0) + dt; if (m.calm > 4) { m.aggro = false; m.home = true } }
@@ -323,15 +330,25 @@ export class Game {
       if (this.act?.kind === 'fight' && this.act.o === m && d < 9) { m.dir = Math.atan2(p.x - m.x, p.z - m.z); continue } // it has seen you coming and holds its ground
       if (!M.boss) { m.wait -= dt; if (m.wait <= 0) { if (go(m.tx, m.tz, 1.1) || m.stuck > 0.6) { m.stuck = 0; m.wait = 2 + this.rnd() * 5; m.tx = m.hx + (this.rnd() - 0.5) * 7; m.tz = m.hz + (this.rnd() - 0.5) * 7 } } }
     }
-    for (const k of this.marks) { k.t += dt; if (k.t >= k.dur && !k.done) { k.done = true; this.emit('boom', { x: k.x, z: k.z, r: k.r }); if (Math.hypot(k.x - p.x, k.z - p.z) < k.r) this.hurt(k.dmg, this.mobById.get(k.src)); if (k.dash) { const m = this.mobById.get(k.src); if (!W.isBlocked(k.x, k.z)) { m.x = k.x; m.z = k.z } } } }
+    for (const k of this.marks) {
+      k.t += dt; if (k.follow && k.t < 0.05) { k.x = p.x; k.z = p.z } if (k.t < k.dur || k.done) continue
+      const m = this.mobById.get(k.src), hit = inMark(k, p.x, p.z); k.done = true; this.emit('boom', { x: k.x, z: k.z, r: k.r, len: k.len, dir: k.dir, hit }); if (hit) this.hurt(k.dmg, m, true)
+      if (k.dash && !m.dead) { const lane = k.shape === 'lane', L = lane ? k.len - 0.6 : Math.max(0, dist(m, k) - 1), a = lane ? k.dir : Math.atan2(k.x - m.x, k.z - m.z); for (let s = 0; s < L; s += 0.25) { const x = m.x + Math.sin(a) * 0.25, z = m.z + Math.cos(a) * 0.25; if (W.isBlocked(x, z)) break; m.x = x; m.z = z } }
+    }
     this.marks = this.marks.filter((k) => !k.done)
   }
   special(m, M, kind) {
-    const p = this.p, add = (x, z, r, dur, mult, more = {}) => this.marks.push({ x, z, r, t: 0, dur, dmg: M.dmg * mult, src: m.id, ...more }); this.emit('sound', { s: 'warn' })
-    if (kind === 'slam') add(m.x, m.z, 2.5, 1.25, 2, { hold: true }); if (kind === 'charge') add(p.x, p.z, 2.3, 1.3, 2.2, { hold: true, dash: true })
-    if (kind === 'spores') { add(p.x, p.z, 2, 1.4, 1.9); for (let i = 0; i < 4; i++) { const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 3; add(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 1.8, 1.5 + i * 0.15, 1.9) } }
-    if (kind === 'volley') for (let i = 0; i < 3; i++) add(p.x + (this.rnd() - 0.5) * i * 3, p.z + (this.rnd() - 0.5) * i * 3, 1.9, 1.3 + i * 0.45, 1.7)
-    if (kind === 'quake') add(m.x, m.z, 5, 1.9, 2.5, { hold: true })
+    const p = this.p, add = (x, z, r, dur, mult, more = {}) => this.marks.push({ x, z, r, t: 0, dur: dur * ease, dmg: force * mult, src: m.id, hold: true, ...more }), at = Math.atan2(p.x - m.x, p.z - m.z), big = M.boss ? 1.35 : 1
+    // a big attack is measured against the health somebody of its level has: good armour softens it, but nobody shrugs it off
+    const ease = M.zone === 1 ? 1.15 : 1, force = (20 + 2.3 * M.level) * (M.boss ? 0.6 : M.level < 2 ? 0.34 : 0.5); m.dir = at; this.emit('sound', { s: 'warn' })
+    if (kind === 'pounce') add(p.x, p.z, 1.8 * big, 1.1, 1, { dash: true })
+    if (kind === 'rush') add(m.x, m.z, 1.05 * big, 1.15, 1, { shape: 'lane', dir: at, len: Math.max(6, dist(m, p) + 2.5) * (M.boss ? 1.25 : 1), dash: true })
+    if (kind === 'sweep') add(m.x, m.z, M.boss ? 5 : 3.4, 1.15, 1, { shape: 'arc', dir: at, half: 1.15 })
+    if (kind === 'spit') { add(p.x, p.z, 1.7, 1.15, 0.75); add(p.x, p.z, 1.7, 1.1, 0.75, { t: -0.75, follow: true }) }
+    if (kind === 'slam') add(m.x, m.z, 2.7 * big, 1.25, 1); if (kind === 'charge') add(p.x, p.z, 2.4, 1.25, 1, { dash: true })
+    if (kind === 'spores') { add(p.x, p.z, 2.1, 1.3, 1, { hold: false }); for (let i = 0; i < 4; i++) { const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 3; add(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 1.8, 1.4 + i * 0.15, 0.9, { hold: false }) } }
+    if (kind === 'volley') for (let i = 0; i < 3; i++) add(p.x + (this.rnd() - 0.5) * i * 3, p.z + (this.rnd() - 0.5) * i * 3, 1.9, 1.25 + i * 0.45, 0.85, { hold: false })
+    if (kind === 'quake') add(m.x, m.z, 5, 1.8, 1.1)
   }
 
   // -- fog of war ------------------------------------------------------------------------------------------------------------
@@ -405,14 +422,14 @@ export class Game {
   taskNext(t) {
     const q = this.f.tasks[t.id], g = t.goal; if (q?.s === 'done') return null; if (!q) return this.visit(t.npc, `Ask ${NPCS[t.npc].name} about a quest`)
     if (g.deliver) return this.needItem(g.deliver, g.n, 0) ?? this.visit(t.npc, `Bring ${g.n} ${nameOf(g.deliver)} to ${NPCS[t.npc].name}`)
-    if (g.kill) return this.hunt(g.kill); if (g.gather || g.rob) return this.needing(this.pickFrom(g.gather ?? g.rob, 0, undefined, g.n - q.n), { task: t.id, n: g.n }); if (g.visit) return this.visit(g.visit, `Find ${NPCS[g.visit].name} in ${ZONES[NPCS[g.visit].zone].town}`)
+    if (g.kill) return this.packed(g.kill) ?? this.hunt(g.kill); if (g.gather || g.rob) return this.needing(this.pickFrom(g.gather ?? g.rob, 0, undefined, g.n - q.n), { task: t.id, n: g.n }); if (g.visit) return this.visit(g.visit, `Find ${NPCS[g.visit].name} in ${ZONES[NPCS[g.visit].zone].town}`)
     const near = (l) => l.sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]
     if (g.study) { const l = near(W.landmarks.filter((o) => o.zone === g.study && o.study && !this.f.studied[o.id] && !(!this.f.kills['b' + g.study] && o.id === W.LANDMARKS[g.study][0]))); return l && { do: 'study', id: l.id, ...this.pt(l), text: `Look closely at ${W.LM_NAME[l.id]}` } }
     if (g.boxes) { const l = near(W.boxes.filter((o) => o.zone === g.boxes && !this.f.boxes[o.id])); return l && { do: 'box', id: l.id, ...this.pt(l), text: 'Open a royal strongbox' } }
   }
   /** Before a boss the guide makes sure you have the zone's weapon and armour, and something to eat. */
   provisions(type) {
-    const M = MOBS[type], b = this.mobs.find((m) => m.type === type); if (!M.boss || b.aggro || dist(b, this.p) < 25) return null
+    const M = MOBS[type], b = this.mobs.find((m) => m.type === type); if (!M.boss) return this.packed(type); if (b.aggro || dist(b, this.p) < 25) return null
     const S = STYLES[M.weak], ready = (q, id) => q && !(q.do === 'fight' && MOBS[q.mob].level >= M.level + 3) ? { ...q, text: `Get ready for a boss: ${nameOf(id).toLowerCase()}. ${q.text}` } : null
     for (const slot of [S.slot, 'body', 'helm']) {
       // the weapon this land's own metal or wood makes, if you can make it or nearly can; failing that, the one before it
@@ -421,9 +438,14 @@ export class Game {
       const q = ready(this.make(id, 1, 1), id); if (q) return q
     }
     if (S.ammo && this.p.gear[S.slot] && this.ammoLeft(M.weak) < 40) { const q = this.ammoNext(M.weak, 60, 1), g = ready(q, q?.id && RECIPES[q.id] ? q.id : S.ammo + '1'); if (g) return g }
-    const n = this.p.pack.reduce((a, s) => a + (ITEMS[s.id].kind === 'food' ? s.n : 0), 0); if (n >= 4) return null
+    return this.packed(type)
+  }
+  /** Fights are hard: before setting out for one, have something to eat with you. */
+  packed(type) {
+    const M = MOBS[type], want = M.boss ? 6 : 3, isFood = (id) => ITEMS[id].kind === 'food', n = this.p.pack.reduce((a, s) => a + (isFood(s.id) ? s.n : 0), 0); if ((!this.f.hearths[1] && !M.boss) || n >= want || this.rival || this.mobs.some((m) => m.type === type && !m.dead && dist(m, this.p) < 25)) return null
+    const say = `Bring food to ${M.boss ? 'a boss' : 'the fight'} (${n}/${want}).`, best = Object.keys(this.p.bank).filter((id) => this.p.bank[id] > 0 && isFood(id)).sort((a, b) => ITEMS[b].heal - ITEMS[a].heal)[0]; if (best) { const b = this.stationsOf('bank').sort((a, b) => this.eta(a) - this.eta(b))[0]; if (b) return { do: 'bank', id: best, x: b.x, z: b.z, text: `${say} Take some from your bank` } }
     let z = this.reachZone; while (z > 1 && (this.lv('cooking') < RECIPES['grill' + z].level || !this.toolsFor('grill' + z))) z--
-    const g = this.make('grill' + z, 6 - n, 1); return g && { ...g, text: `Bring food to a boss (${n}/4). ${g.text}` }
+    const g = this.make('grill' + z, want + 2 - n, 1); return g && { ...g, text: `${say} ${g.text}` }
   }
   /** How to come by more arrows or runes. */
   ammoNext(style, n, depth = 0) { const S = STYLES[style]; let t = Math.max(1, Math.min(this.reachZone, this.tier(S.slot))); while (t > 1 && (this.lv(RECIPES[S.ammo + t].skill) < RECIPES[S.ammo + t].level || !this.toolsFor(S.ammo + t))) t--; const id = S.ammo + t; return this.make(id, Math.ceil(n / RECIPES[id].n), depth + 1) }

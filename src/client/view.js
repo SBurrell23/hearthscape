@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { spawn, partsOf, shared, sizeOf, has } from './assets.js'
 import { terrainChunk, waterChunk, waterLight, CHUNK, LOOK } from './terrain.js'
 import { Rig, arrow } from './rig.js'
+import { warning, warn } from './warning.js'
 import * as W from '../sim/world.js'
 import { MOBS, NODES, GATHER, ITEMS, ZONES } from '../sim/data.js'
 import { SEEN, clock } from '../sim/game.js'
@@ -92,7 +93,7 @@ export class View {
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
-    this.marks = []
+    this.marks = new Map()
   }
   suit() { const g = this.game.p.gear, name = g.body ? ITEMS[g.body].model : 's0', dress = () => { this.hero.helm(g.helm ? ITEMS[g.helm].model : null); this.hero.cloak(g.cloak ? ITEMS[g.cloak].model : null) }; if (this.hero?.name === name) return dress(); const old = this.hero; this.hero = new Rig(name); this.scene.add(this.hero.root); dress(); if (old) { this.hero.root.position.copy(old.root.position); this.hero.root.rotation.copy(old.root.rotation); old.dispose() } }
   particles() {
@@ -144,8 +145,8 @@ export class View {
   }
   ripple() { this.rg ??= new THREE.RingGeometry(0.42, 0.5, 20).rotateX(-Math.PI / 2); const m = new THREE.Mesh(this.rg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); m.position.y = 0.05; m.renderOrder = 2; return m }
   telegraphs() {
-    const L = this.game.marks; while (this.marks.length < L.length) { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.28, depthTest: false })), b = new THREE.Mesh(a.geometry, new THREE.MeshBasicMaterial({ color: '#ff5a3a', transparent: true, opacity: 0.45, depthTest: false })), r = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd0a0', transparent: true, depthTest: false })); g.add(a, b, r); g.renderOrder = 3; this.scene.add(g); this.marks.push(g) }
-    this.marks.forEach((g, i) => { const k = L[i]; g.visible = !!k; if (!k) return; g.position.set(k.x, W.height(k.x, k.z) + 0.08, k.z); g.children[0].scale.setScalar(k.r); g.children[2].scale.setScalar(k.r); g.children[1].scale.setScalar(Math.max(0.01, k.r * Math.min(1, k.t / k.dur))) })
+    for (const [k, g] of this.marks) if (!this.game.marks.includes(k)) { this.scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() }); this.marks.delete(k) }
+    for (const k of this.game.marks) { let g = this.marks.get(k); if (!g) { this.marks.set(k, (g = warning(k))); this.scene.add(g) } warn(g, k) }
   }
   fog(dt) { const s = this.game.seen, o = this.shown, d = this.tex.image.data; if (!this.game.seenDirty && !this.fading) return; this.fading = false; this.game.seenDirty = false; const k = Math.min(1, dt * 5); for (let i = 0; i < s.length; i++) if (o[i] < s[i]) { o[i] = Math.min(s[i], o[i] + (s[i] - o[i]) * k + 1); d[i] = o[i]; if (o[i] < s[i]) this.fading = true } this.tex.needsUpdate = true }
   light(dt) {

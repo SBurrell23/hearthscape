@@ -5,6 +5,7 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 **Play it: https://sburrell23.github.io/hearthscape/**
 
 - Seven lands, each with its own town, folk, creatures, music and boss
+- One-on-one fights: every creature has a big attack that turns the ground red first. Move, or lose a huge bite of your health
 - Sixteen skills. Click one to see everything it can make, now and later
 - Swords, bows and staves. Every enemy fears one and shrugs off another
 - An 81-step story of four to five hours, plus 42 quests from the people you meet
