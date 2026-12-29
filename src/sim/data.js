@@ -36,7 +36,7 @@ export const ZONES = [null,
   { id: 2, name: 'The Gloamwood', theme: 'A moonlit forest where the elves keep quiet', color: '#8aa8f8', town: 'Silverbough', folk: 'elves' },
   { id: 3, name: 'Drownmoor Bog', theme: 'Mist, reeds and very proud goblins', color: '#b8c04a', town: 'Mudwallow', folk: 'goblins' },
   { id: 4, name: 'Anvil Peaks', theme: 'Autumn highlands over the dwarven deeps', color: '#f09a4a', town: 'Kharn Dural', folk: 'dwarves' },
-  { id: 5, name: 'The Sunscour', theme: 'Dunes, date palms and buried kings', color: '#f4d070', town: 'Qasira', folk: 'hobgoblins' },
+  { id: 5, name: 'Sunscour Sands', theme: 'Dunes, date palms and buried kings', color: '#f4d070', town: 'Qasira', folk: 'hobgoblins' },
   { id: 6, name: 'Frostmarch Tundra', theme: 'Snow, silence and one large dragon', color: '#a8dcf8', town: 'Hjolmgard', folk: 'northern giants' },
   { id: 7, name: 'Kingsreach', theme: "The Hollow King's own land, black and burning", color: '#e0506a', town: 'Lastlight', folk: 'the last rebels' },
 ]

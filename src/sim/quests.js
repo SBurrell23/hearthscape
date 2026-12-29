@@ -10,7 +10,7 @@ export const TALES = ['',
   'The elves of the Gloamwood have not spoken to outsiders since their hearth went cold. Something has webbed the south road shut, and the King pays it to stay.',
   'Goblins built Mudwallow twice, because it sank once. The King taxes them for the mud. They would like that to stop.',
   'The forges of Kharn Dural armed the King, until his own golem locked the dwarves out of them.',
-  'Under the Sunscour lies a pharaoh who sold the desert his sleep. The King bought it. Now the dead walk and the wells are guarded.',
+  'Under Sunscour Sands lies a pharaoh who sold the desert his sleep. The King bought it. Now the dead walk and the wells are guarded.',
   'Hjolmgard once had a pact with a dragon. The King broke it, and pointed the dragon at them.',
   'His own land is ash. His own people hide in a ruined chapel with one candle. This is where it ends.']
 export const STORY = [

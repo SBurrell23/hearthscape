@@ -6,7 +6,7 @@ export let packs = {}
 /** Values every shader in the world shares: fog of war, wind, and the see-through circle around the player. */
 export const shared = {
   uSeen: { value: null }, uFow: { value: 0 }, uSize: { value: 1 }, uTime: { value: 0 }, uMist: { value: new THREE.Color('#12131b') }, uMist2: { value: new THREE.Color('#2a2c40') },
-  uHero: { value: new THREE.Vector3(0, 0, -1e5) }, uHole: { value: 1.9 }, uFar: { value: 0 }, uSky: { value: new THREE.Color('#cfe6f4') }, uNight: { value: 0 },
+  uHero: { value: new THREE.Vector3(0, 0, -1e5) }, uHole: { value: 1.9 }, uFar: { value: 0 }, uSky: { value: new THREE.Color('#cfe6f4') }, uNight: { value: 0 }, uShade: { value: null },
 }
 
 // Every fogged material draws unexplored land as drifting dark mist. The world position is rebuilt from view space.
@@ -32,6 +32,21 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`
 const hook = (s) => { for (const k in shared) if (k !== 'uNight') s.uniforms[k] = shared[k] }
 THREE.Material.prototype.onBeforeCompile = hook
+
+// Anything placed on the ground is told the ground's own colour there, and takes some of it on near its base, with a ragged edge.
+THREE.ShaderChunk.color_pars_vertex += `
+#ifdef USE_INSTANCING_COLOR
+  varying vec4 vBase;
+#endif`
+THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vBase = vec4(instanceColor.rgb, (instanceMatrix * vec4(position, 1.0)).y - instanceMatrix[3].y);')
+THREE.ShaderChunk.color_pars_fragment += `
+#ifdef USE_INSTANCING_COLOR
+  varying vec4 vBase;
+#endif`
+THREE.ShaderChunk.color_fragment += `
+#ifdef USE_INSTANCING_COLOR
+  { float rag = sin(vFowW.x * 7.3 + vFowW.z * 3.1) * sin(vFowW.z * 8.7 - vFowW.x * 2.3); diffuseColor.rgb = mix(diffuseColor.rgb, vBase.rgb * .82, smoothstep(.42 + rag * .12, -.02, vBase.a) * .72); }
+#endif`
 
 /** Bend foliage in the wind: the further from its base, the more it moves. */
 function sway(mat) {

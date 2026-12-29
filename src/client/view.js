@@ -4,7 +4,8 @@ import { veil } from './veil.js'
 import { SPELL } from './strike.js'
 import * as THREE from 'three'
 import { spawn, partsOf, shared, sizeOf, has } from './assets.js'
-import { terrainChunk, waterChunk, waterLight, CHUNK, LOOK } from './terrain.js'
+import { terrainChunk, waterChunk, waterLight, groundColor, CHUNK, LOOK } from './terrain.js'
+import { shadeMap, Feet } from './ground.js'
 import { Rig, arrow } from './rig.js'
 import { warning, warn } from './warning.js'
 import * as W from '../sim/world.js'
@@ -78,7 +79,7 @@ export class View {
     for (const n of this.game.nodes) { const K = NODES[n.type].kind; if (K === 'fish' || K === 'folk') continue; put(n.x, n.z, { m: n.type, node: n, K, x: n.x, y: W.height(n.x, n.z) - 0.02, z: n.z, s: n.scale, rot: n.rot }) }
     for (const g of W.GATES) if (g) put(g.x, g.z, { m: 'gate' + g.n, gate: g.n, x: g.x, y: W.height(g.x, g.z), z: g.z, s: 1.12, rot: g.dir ? 0 : Math.PI / 2 })
     for (const c of W.towns) if (c) for (const [k, p] of Object.entries(c.slots)) put(p.x, p.z, { m: `st_${k}${c.zone}`, slot: k, zone: c.zone, x: p.x, y: W.height(p.x, p.z), z: p.z, s: k === 'pets' ? 0.78 : 1, rot: p.rot })
-    const f = W.CAMP0.slots.range; put(f.x, f.z, { m: 'st_range0', x: f.x, y: W.height(f.x, f.z), z: f.z, s: 1, rot: 0.4 })
+    const f = W.CAMP0.slots.range; put(f.x, f.z, { m: 'st_range0', x: f.x, y: W.height(f.x, f.z), z: f.z, s: 1, rot: 0.4 }); shadeMap(this.cells)
   }
   modelOf(o) {
     const f = this.game.f
@@ -93,7 +94,7 @@ export class View {
     for (const [m, l] of by) {
       let p = this.pool.get(m)
       if (!p || p.cap < l.length) { if (p) for (const im of p.ims) { im.removeFromParent(); im.dispose() } const cap = Math.ceil(l.length * 1.5) + 4; p = { cap, ims: partsOf(m).map((q) => { const im = new THREE.InstancedMesh(q.geometry, q.material, cap); im.userData.local = q.local; im.castShadow = q.cast && !/^p\d_[468]/.test(m); im.receiveShadow = true; im.frustumCulled = false; this.scene.add(im); return im }) }; this.pool.set(m, p) }
-      for (const im of p.ims) { l.forEach((o, i) => { M4.compose(V.set(o.x, o.y, o.z), QT.setFromAxisAngle(UP, o.rot), SC.setScalar(o.s)); im.setMatrixAt(i, M5.multiplyMatrices(M4, im.userData.local)) }); im.count = l.length; im.visible = true; im.instanceMatrix.needsUpdate = true }
+      for (const im of p.ims) { l.forEach((o, i) => { M4.compose(V.set(o.x, o.y, o.z), QT.setFromAxisAngle(UP, o.rot), SC.setScalar(o.s)); im.setMatrixAt(i, M5.multiplyMatrices(M4, im.userData.local)); if (!im.material.name.endsWith('lume')) im.setColorAt(i, (o.earth ??= groundColor(o.x, o.z))) }); if (im.instanceColor) im.instanceColor.needsUpdate = true; im.count = l.length; im.visible = true; im.instanceMatrix.needsUpdate = true }
     }
     this.dirty = false
   }
@@ -114,7 +115,7 @@ export class View {
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
-    this.marks = new Map(); this.pet = new Pet(this.scene)
+    this.marks = new Map(); this.pet = new Pet(this.scene); this.feet = new Feet(this.scene)
   }
   suit() { const g = this.game.p.gear, name = g.body ? ITEMS[g.body].model : 's0', dress = () => { this.hero.helm(g.helm ? ITEMS[g.helm].model : null); this.hero.cloak(g.cloak ? ITEMS[g.cloak].model : null) }; if (this.hero?.name === name) return dress(); const old = this.hero; this.hero = new Rig(name); this.scene.add(this.hero.root); dress(); if (old) { this.hero.root.position.copy(old.root.position); this.hero.root.rotation.copy(old.root.rotation); old.dispose() } }
   particles() {
@@ -160,10 +161,15 @@ export class View {
       const t = T + n.rot * 3
       if (fishy) { if (!q) { q = new THREE.Group(); q.add(spawn('i_fish' + n.type.slice(4)), this.ripple(), this.ripple()); this.scene.add(q); map.set(n.id, q) } q.position.set(n.x, W.WATER, n.z); const j = (t * 0.45) % 1.6, up = j < 0.5 ? Math.sin((j / 0.5) * Math.PI) : -0.6; q.children[0].position.set(Math.cos(t * 0.3) * 0.5 + (j - 0.25) * 1.2, up * 0.9 - 0.3, Math.sin(t * 0.3) * 0.5); q.children[0].rotation.z = 0.9 - j * 3.4; q.children[0].visible = j < 0.5; for (const i of [1, 2]) { const k = (t * 0.6 + i * 0.5) % 1; q.children[i].scale.setScalar(0.3 + k * 1.3); q.children[i].material.opacity = (1 - k) * 0.7 } } else { if (!q) { q = new Rig(n.type); this.scene.add(q.root); map.set(n.id, q) } const l = n.live ?? { x: n.x, z: n.z, dir: n.rot, run: 0 }; q.root.position.set(l.x, W.height(l.x, l.z) + Math.abs(Math.sin(l.run * 3.4)) * 0.2, l.z); turn(q.root, l.dir, dt * 14); q.update(dt, { moving: !!l.moving }) } }
     const gr = G.f.grave; this.grave.visible = !!gr; if (gr) this.grave.position.set(gr.x, W.height(gr.x, gr.z), gr.z)
-    this.telegraphs(dt); this.drift(dt)
+    this.telegraphs(dt); this.drift(dt); this.stand()
     for (const f of this.fx) { f.t += dt; f.v.y -= 9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.scale.setScalar(Math.max(0.01, 1 - f.t / f.life)); if (f.t > f.life) f.m.removeFromParent() } this.fx = this.fx.filter((f) => f.t <= f.life)
     this.clickT += dt; this.click.visible = this.clickT < 0.45; this.click.scale.setScalar(1.3 - this.clickT * 2); this.click.material.opacity = 1 - this.clickT * 2.2
     this.flight(dt); if (this.dawn) this.dawning(dt); this.renderer.render(this.scene, c); this.veil.draw(this.renderer, T, this.aspect, this.warp, this.open < 1 ? Math.max(0.0001, this.open) ** 1.6 : 0)
+  }
+  /** A soft shade under everyone who is up and about. */
+  stand() {
+    const F = this.feet, put = (o, w) => { if (o?.visible && o.parent) F.add(o.position.x, o.position.z, w * o.scale.x) }; F.start(); if (!this.fp) put(this.hero.root, 1.15); for (const q of this.npcs) put(q.r.root, 1.1); for (const f of this.folk) put(f.r?.root, 1.1)
+    for (const m of this.game.mobs) { const q = this.mobs.get(m.id); if (q && !q.dying) put(q.r.root, (q.wide ??= Math.min(4.5, Math.max(0.9, Math.max(...[0, 2].map((i) => sizeOf(m.type)[i])) * 1.15)))) } for (const q of this.crit.values()) put(q.root, 0.7); if (this.game.p.gear.pet) F.add(this.pet.x, this.pet.z, 0.7); F.end()
   }
   ripple() { this.rg ??= new THREE.RingGeometry(0.42, 0.5, 20).rotateX(-Math.PI / 2); const m = new THREE.Mesh(this.rg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); m.position.y = 0.05; m.renderOrder = 2; return m }
   telegraphs() {

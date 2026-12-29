@@ -1,4 +1,4 @@
-"""The Sunscour: palms, cacti, and a great many things with sand in them."""
+"""Sunscour Sands: palms, cacti, and a great many things with sand in them."""
 from wild import *
 BK, P1, P2 = '#a07048', '#4a8a3a', '#a8c850'; S1, S2 = '#b88a50', '#f0cc8a'
 

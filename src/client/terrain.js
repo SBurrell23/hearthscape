@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { SIZE, WATER, height, zoneAt, ridge, roadDist, wetness } from '../sim/world.js'
 import { noise2, mulberry32, smooth } from '../sim/rng.js'
+import { grain } from './ground.js'
 import { shared } from './assets.js'
 export const CHUNK = 32
 const C = (h) => new THREE.Color(h)
@@ -17,29 +18,44 @@ export const LOOK = [null,
 const P = LOOK.map((l) => l && { g: l.g.map(C), dirt: C(l.dirt), rock: C(l.rock), near: C(l.water[0]), deep: C(l.water[1]), sand: C(l.dirt).lerp(C('#efe0b8'), 0.35) })
 /** Zone at a point with a ragged edge, so borders look grown rather than cut. */
 const zoneSoft = (x, z) => zoneAt(x + (noise2(x * 0.6, z * 0.6) - 0.5) * 6, z + (noise2(x * 0.6 + 40, z * 0.6) - 0.5) * 6)
-export function groundColor(x, z, out = new THREE.Color()) {
-  const p = P[zoneSoft(x, z)], n = noise2(x * 0.13, z * 0.13), n2 = noise2(x * 0.5 + 40, z * 0.5), h = height(x, z), rd = roadDist(x, z)
+/** How grassy and how rippled the ground of each land is. */
+const KIND = [null, [1, 0], [0.9, 0], [0.8, 0], [0.6, 0], [0, 1], [0, 0.35], [0.1, 0]]
+/** The colour of the ground. With `earth` the bare earth colour is handed back apart, with how much of it shows. */
+export function groundColor(x, z, out = new THREE.Color(), earth = null) {
+  const zn = zoneSoft(x, z), p = P[zn], n = noise2(x * 0.13, z * 0.13), n2 = noise2(x * 0.5 + 40, z * 0.5), h = height(x, z), rd = roadDist(x, z)
   out.copy(p.g[0]).lerp(p.g[1], smooth(0.45, 0.8, n)).lerp(p.g[2], smooth(0.45, 0.15, n) * 0.85).lerp(p.g[1], smooth(0.7, 0.95, n2) * 0.5)
-  out.lerp(p.dirt, smooth(1.9, 0.9, rd + (n2 - 0.5) * 0.9) * 0.92)
-  out.lerp(p.rock, smooth(0.12, 0.4, ridge(x, z))); if (ridge(x, z) > 0.3) out.multiplyScalar(0.85 + n2 * 0.4)
-  out.lerp(p.sand, smooth(0.18, 0, h) * 0.8); return out.lerp(p.deep, smooth(-0.3, -1.1, h) * 0.8)
+  const bare = smooth(1.9, 0.9, rd + (n2 - 0.5) * 0.9) * 0.92, rk = ridge(x, z), late = (c) => { c.lerp(p.rock, smooth(0.12, 0.4, rk)); if (rk > 0.3) c.multiplyScalar(0.85 + n2 * 0.4); return c.lerp(p.sand, smooth(0.18, 0, h) * 0.8).lerp(p.deep, smooth(-0.3, -1.1, h) * 0.8) }
+  if (earth) { const soft = smooth(0.4, 0.1, rk) * smooth(-0.1, 0.15, h); late(earth.c.copy(p.dirt)); earth.w = bare; earth.grass = KIND[zn][0] * soft; earth.ripple = KIND[zn][1] * soft; return late(out) }
+  return late(out.lerp(p.dirt, bare))
 }
-function detail() {
-  const s = 256, c = document.createElement('canvas'), r = mulberry32(4); c.width = c.height = s; const g = c.getContext('2d'); g.fillStyle = '#ececec'; g.fillRect(0, 0, s, s)
-  for (let i = 0; i < 2200; i++) { const v = 205 + r() * 50, x = r() * s, y = r() * s, q = 1 + r() * 5, tilt = r() * 3; g.fillStyle = `rgba(${v},${v},${v},.5)`; for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { g.beginPath(); g.ellipse(x + ox, y + oy, q, q * 0.6, tilt, 0, 7); g.fill() } }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t
+/** The ground's own material: matt, with grass and grit you can see, ragged edges where grass gives way to earth, and shade where things stand. */
+function soil() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), blades = { value: grain('blades') }, grit = { value: grain('grit') }
+  m.onBeforeCompile = (s) => {
+    for (const k in shared) if (k !== 'uNight') s.uniforms[k] = shared[k]; s.uniforms.uBlades = blades; s.uniforms.uGrit = grit
+    s.vertexShader = 'attribute vec4 earth; attribute vec2 kind; varying vec4 vEarth; varying vec2 vKind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEarth = earth; vKind = kind;')
+    s.fragmentShader = 'uniform sampler2D uShade, uBlades, uGrit; varying vec4 vEarth; varying vec2 vKind; vec2 lean;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+      { vec2 w = vFowW.xz; vec4 a = texture2D(uBlades, w * .27), b = texture2D(uGrit, w * .31), wide = texture2D(uGrit, vec2(w.y, -w.x) * .043); vec2 shade = texture2D(uShade, w / uSize).rg;
+        float bare = clamp(vEarth.a + smoothstep(.05, .9, shade.g) * .62 * (1. - vEarth.a), 0., 1.), edge = (a.r - .5) * 1.1 * vKind.x + (b.r - .5) * .9 + (wide.r - .5) * .7; bare = smoothstep(.3, .7, bare + edge * (1. - abs(bare * 2. - 1.)));
+        float grass = vKind.x * (1. - bare), wave = sin(dot(w, vec2(3.1, 5.2)) + sin(w.x * .7 + w.y * .3) * 1.6 + sin(w.y * 1.3) * .5 + wide.r * 5.), rip = vKind.y * (1. - bare * .6);
+        float tone = 1. + (a.r - .5) * .62 * grass + (b.r - .5) * .6 * (1. - grass * .8) + (wide.r - .5) * .34 + wave * .06 * rip;
+        diffuseColor.rgb *= mix(vColor.rgb, vEarth.rgb, bare) * tone * (1. - .58 * shade.r);
+        lean = (a.gb - .5) * .9 * grass + (b.gb - .5) * .75 * (1. - grass) + vec2(.51, .86) * wave * .2 * rip; }`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - (viewMatrix * vec4(lean.x, 0., lean.y, 0.)).xyz);')
+  }
+  m.customProgramCacheKey = () => 'soil'; return m
 }
 let mat
 export function terrainChunk(cx, cz) {
-  mat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: detail() })
-  const S = 0.5, n = CHUNK / S, w = n + 1, X = cx * CHUNK, Z = cz * CHUNK, T = n * n * 6, pos = new Float32Array(T * 3), nor = new Float32Array(T * 3), col = new Float32Array(T * 3), uv = new Float32Array(T * 2), H = new Float32Array(w * w), K = Array(w * w), N = Array(w * w)
-  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = X + i * S, z = Z + j * S, k = j * w + i; H[k] = height(x, z); K[k] = groundColor(x, z); N[k] = new THREE.Vector3(height(x - 0.5, z) - height(x + 0.5, z), 1, height(x, z - 0.5) - height(x, z + 0.5)).normalize() }
+  mat ??= soil()
+  const S = 0.5, n = CHUNK / S, w = n + 1, X = cx * CHUNK, Z = cz * CHUNK, T = n * n * 6, pos = new Float32Array(T * 3), nor = new Float32Array(T * 3), col = new Float32Array(T * 3), ear = new Float32Array(T * 4), kin = new Float32Array(T * 2), H = new Float32Array(w * w), K = Array(w * w), N = Array(w * w), E = Array(w * w)
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = X + i * S, z = Z + j * S, k = j * w + i; H[k] = height(x, z); K[k] = groundColor(x, z, undefined, (E[k] = { c: new THREE.Color() })); N[k] = new THREE.Vector3(height(x - 0.5, z) - height(x + 0.5, z), 1, height(x, z - 0.5) - height(x, z + 0.5)).normalize() }
   let v = 0
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const a = j * w + i, q = (i + j) % 2 ? [a, a + w, a + 1, a + 1, a + w, a + w + 1] : [a, a + w, a + w + 1, a, a + w + 1, a + 1], steep = N[a].y < 0.82
-    for (let t = 0; t < 6; t++) { const k = q[t], x = X + (k % w) * S, z = Z + Math.floor(k / w) * S, f = 1 + (t < 3 ? 1 : -1) * ((i * 7 + j * 13) % 5) * (steep ? 0.035 : 0.009); pos.set([x, H[k], z], v * 3); nor.set([N[k].x, N[k].y, N[k].z], v * 3); col.set([K[k].r * f, K[k].g * f, K[k].b * f], v * 3); uv.set([x / 5, z / 5], v * 2); v++ }
+    for (let t = 0; t < 6; t++) { const k = q[t], x = X + (k % w) * S, z = Z + Math.floor(k / w) * S, f = 1 + (t < 3 ? 1 : -1) * ((i * 7 + j * 13) % 5) * (steep ? 0.035 : 0); pos.set([x, H[k], z], v * 3); nor.set([N[k].x, N[k].y, N[k].z], v * 3); col.set([K[k].r * f, K[k].g * f, K[k].b * f], v * 3); const e = E[k]; ear.set([e.c.r * f, e.c.g * f, e.c.b * f, e.w], v * 4); kin.set([e.grass, e.ripple], v * 2); v++ }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('earth', new THREE.BufferAttribute(ear, 4)); g.setAttribute('kind', new THREE.BufferAttribute(kin, 2))
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = H.some((h) => h > 3.5); return m
 }
 let wat
