@@ -91,16 +91,16 @@ for (let t = 1; t < 9; t++) {
   gear('bow' + t, t === 8 ? 'Dawnstring' : ['', 'Oak shortbow', 'Oak longbow', 'Moonbirch bow', 'Willow bow', 'Ironmaple bow', 'Palmwood bow', 'Frostpine bow'][t], 'bow', t, { style: 'ranging', power: POWER[t] * 0.95, range: 7 })
   gear('staff' + t, t === 8 ? 'Dawnspire' : ['', 'Wind staff', 'Garnet staff', 'Moonstone staff', 'Amber staff', 'Topaz staff', 'Ruby staff', 'Sapphire staff'][t], 'staff', t, { style: 'magic', power: POWER[t] * 0.98, range: 6.2 })
 }
-for (const t of [1, 3, 5, 7]) { gear('rod' + t, `${['', 'Oak', '', 'Moonbirch', '', 'Ironmaple', '', 'Frostpine'][t]} rod`, 'rod', t); gear('sickle' + t, `${TIER[t]} sickle`, 'sickle', t); gear('snare' + t, `${TIER[t]} snare`, 'snare', t) }
-export const SLOTS = ['sword', 'bow', 'staff', 'helm', 'body', 'cloak', 'amulet', 'hatchet', 'pick', 'sickle', 'rod', 'snare']
+for (const t of [1, 3, 5, 7]) { gear('rod' + t, `${['', 'Oak', '', 'Moonbirch', '', 'Ironmaple', '', 'Frostpine'][t]} rod`, 'rod', t); gear('snare' + t, `${TIER[t]} snare`, 'snare', t) }
+export const SLOTS = ['sword', 'bow', 'staff', 'helm', 'body', 'cloak', 'amulet', 'hatchet', 'pick', 'rod', 'snare']
 
 // -- things to gather from --------------------------------------------------------------------------------------------
 /** kind -> how it plays. need(z): tool tier required. */
 export const GATHER = {
   wood: { skill: 'woodcutting', tool: 'hatchet', add: 0, xp: 1, hits: 6, verb: 'Chop', anim: 'chop', need: (z) => z - (z === 1 ? 1 : 0) }, ore: { skill: 'mining', tool: 'pick', add: 1, xp: 1.1, hits: 5, verb: 'Mine', anim: 'mine', need: (z) => z },
   gem: { skill: 'mining', tool: 'pick', add: 3, xp: 1.25, hits: 3, verb: 'Mine', anim: 'mine', need: (z) => z }, flint: { skill: 'mining', tool: 'pick', add: 0, xp: 0.9, hits: 5, verb: 'Collect', anim: 'pick', need: () => 0 },
-  fib: { skill: 'foraging', tool: 'sickle', add: 0, xp: 0.9, hits: 4, verb: 'Pick', anim: 'pick', need: () => 0 }, crop: { skill: 'foraging', tool: 'sickle', add: 2, xp: 1.05, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 },
-  herb: { skill: 'foraging', tool: 'sickle', add: 1, xp: 1, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 }, fish: { skill: 'fishing', tool: 'rod', add: 0, xp: 1.15, hits: 9, verb: 'Fish', anim: 'fish', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) },
+  fib: { skill: 'foraging', tool: null, add: 0, xp: 0.9, hits: 4, verb: 'Pick', anim: 'pick', need: () => 0 }, crop: { skill: 'foraging', tool: null, add: 2, xp: 1.05, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 },
+  herb: { skill: 'foraging', tool: null, add: 1, xp: 1, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 }, fish: { skill: 'fishing', tool: 'rod', add: 0, xp: 1.15, hits: 9, verb: 'Fish', anim: 'fish', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) },
   crit: { skill: 'hunting', tool: 'snare', add: 1, xp: 2, hits: 3, verb: 'Snare', anim: 'snare', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) }, ess: { skill: 'runecraft', tool: null, add: 0, xp: 1, hits: 6, verb: 'Draw from', anim: 'scan', need: () => 0 },
   folk: { skill: 'thieving', tool: null, add: 0, xp: 2.4, hits: 3, verb: 'Pickpocket', anim: 'steal', need: () => 0 }, stall: { skill: 'thieving', tool: null, add: 3, xp: 3.3, hits: 2, verb: 'Steal from', anim: 'steal', need: () => 0 },
 }
@@ -143,14 +143,14 @@ export const RECIPES = {}
 const XPL = (l) => { let z = 1; while (z < 7 && l >= BASE[z + 1]) z++; const a = BASE[z], b = BASE[z + 1] ?? 42; return XPZ[z] + ((XPZ[z + 1] ?? 100) - XPZ[z]) * Math.min(1, (l - a) / (b - a)) }
 const rec = (id, age, at, skill, level, cost, mult = 1, more = {}) => (RECIPES[id] = { id, n: 1, at, skill, level, cost, age, ...more, xp: Math.round(XPL(level) * mult * (skill === 'fletching' ? 1.5 : 1)) }) // few things are ever fletched, so each teaches more
 rec('rope', 1, null, 'crafting', 1, { fib1: 2 }, 0.8); rec('hatchet1', 1, null, 'crafting', 1, { wood1: 2, flint: 2 }, 1.6); rec('pick1', 1, null, 'crafting', 1, { wood1: 2, flint: 2 }, 1.6); rec('sword1', 1, null, 'crafting', 1, { wood1: 2, flint: 1, rope: 1 }, 1.8); rec('rod1', 1, null, 'fletching', 1, { wood1: 2, rope: 1 }, 1.6)
-rec('bow1', 1, 'bench', 'fletching', 1, { wood1: 3, rope: 1 }, 2.4); rec('arrow1', 1, 'bench', 'fletching', 1, { wood1: 1, flint: 1, crit1: 1 }, 1.7, { n: 15 }); rec('staff1', 1, 'altar', 'runecraft', 1, { wood1: 2, ess1: 4 }, 2.6); rec('snare1', 1, 'bench', 'crafting', 2, { wood1: 1, rope: 2 }, 2); rec('sickle1', 1, 'bench', 'crafting', 2, { wood1: 1, flint: 3 }, 1.8)
+rec('bow1', 1, 'bench', 'fletching', 1, { wood1: 3, rope: 1 }, 2.4); rec('arrow1', 1, 'bench', 'fletching', 1, { wood1: 1, flint: 1, crit1: 1 }, 1.7, { n: 15 }); rec('staff1', 1, 'altar', 'runecraft', 1, { wood1: 2, ess1: 4 }, 2.6); rec('snare1', 1, 'bench', 'crafting', 2, { wood1: 1, rope: 2 }, 2)
 const ODD = (p) => ({ ['odd' + p]: 2 })
 for (const t of [2, 3, 4, 5, 6, 7]) {
   const p = t - 1, l = BASE[t]
   rec('hatchet' + t, p, 'forge', 'smithing', l - 2, { ['bar' + p]: 2, ['wood' + p]: 2 }, 3); rec('pick' + t, p, 'forge', 'smithing', l - 2, { ['bar' + p]: 2, ['wood' + p]: 2 }, 3); rec('sword' + t, p, 'forge', 'smithing', l - 1, { ['bar' + p]: 3, ['wood' + p]: 1, ...ODD(p) }, 4)
   rec('bow' + t, p, 'bench', 'fletching', l - 1, { ['wood' + p]: 4, rope: 2, ['hide' + p]: 1 }, 4); rec('staff' + t, p, 'altar', 'runecraft', l - 1, { ['wood' + p]: 3, ['gem' + p]: 1, ['ess' + p]: 6 }, 4)
 }
-for (const t of [3, 5, 7]) { const p = t - 1, l = BASE[t]; rec('rod' + t, p, 'bench', 'fletching', l - 1, { ['wood' + p]: 3, ['bar' + p]: 1, rope: 1 }, 3); rec('sickle' + t, p, 'forge', 'smithing', l - 1, { ['bar' + p]: 2, ['wood' + p]: 1 }, 3); rec('snare' + t, p, 'bench', 'crafting', l, { ['bar' + p]: 1, ['fib' + p]: 3, rope: 1 }, 3) }
+for (const t of [3, 5, 7]) { const p = t - 1, l = BASE[t]; rec('rod' + t, p, 'bench', 'fletching', l - 1, { ['wood' + p]: 3, ['bar' + p]: 1, rope: 1 }, 3); rec('snare' + t, p, 'bench', 'crafting', l, { ['bar' + p]: 1, ['fib' + p]: 3, rope: 1 }, 3) }
 const FUEL = ['', { wood1: 1 }, { ore1: 1 }, { wood3: 1 }, { ore2: 1 }, { ore1: 2 }, { gem4: 1 }, { ess7: 2 }]
 Z.forEach((t) => {
   const l = BASE[t]
@@ -197,7 +197,7 @@ export const SHOP = (role, z) => ({
   i: [...behind(z, 'fish'), ...(z > 1 ? ['meat'] : [])],
 })[role] ?? []
 export const TRADES = 'sgari'
-const LIKES = { s: /^(ore|bar|nails|cog|sword|helm|hatchet|pick|sickle|gem)/, g: /^(trink|fib|wood|rope|weave|cloak|crop|moonsilk|tapestry|badge)/, a: /^(herb|ess|rune|gem|potion|staff|amulet|odd|tar|sunoil|lens|ward|sigil|lantern)/, r: /^(hide|crit|arrow|bow|body|odd|snare|rod|badge)/, i: /^(fish|grill|dish|crop|meat|steak)/ }
+const LIKES = { s: /^(ore|bar|nails|cog|sword|helm|hatchet|pick|gem)/, g: /^(trink|fib|wood|rope|weave|cloak|crop|moonsilk|tapestry|badge)/, a: /^(herb|ess|rune|gem|potion|staff|amulet|odd|tar|sunoil|lens|ward|sigil|lantern)/, r: /^(hide|crit|arrow|bow|body|odd|snare|rod|badge)/, i: /^(fish|grill|dish|crop|meat|steak)/ }
 export const likes = (role, id) => !!LIKES[role]?.test(id)
 export const priceOf = (id) => ITEMS[id].price ?? Math.max(2, Math.ceil(ITEMS[id].value * (ITEMS[id].kind === 'ammunition' ? 1.6 : 3)))
 /** Traders pay more for what they deal in. */

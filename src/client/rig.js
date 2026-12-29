@@ -22,7 +22,7 @@ export class Rig {
   hold(id) {
     if (this.heldId === id) return; this.heldId = id; this.held?.removeFromParent(); this.shaft?.removeFromParent(); this.held = this.shaft = this.glow = null; if (this.arc) this.arc.visible = false; this.blade = 0; if (!id || !this.j.foreR) return
     const o = spawn('i_' + id), bow = id.startsWith('bow'); this.upright = bow ? 'bow' : id.startsWith('staff') ? 'staff' : null
-    o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|sword|sickle)/.test(id) ? -Math.PI / 2 : 0, 0) /* heads and edges face the way the arm swings */
+    o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|sword)/.test(id) ? -Math.PI / 2 : 0, 0) /* heads and edges face the way the arm swings */
     if (id.startsWith('sword')) this.blade = new THREE.Box3().setFromObject(o.clone().rotateY(0)).getSize(V1).length() * 0.78; if (this.upright === 'staff') o.add((this.glow = charge(SPELL[+id.slice(5)] || '#ffffff')))
     this.j[bow ? 'foreL' : 'foreR'].add(o); this.held = o; this.grip = o.quaternion.clone(); this.wrist = 0; if (bow) { this.shaft = arrow('#d8c8a0'); o.add(this.shaft); this.cords = [0, 1].map(() => { const c = new THREE.Mesh((cordG ??= new THREE.CylinderGeometry(0.006, 0.006, 1, 4).translate(0, 0.5, 0)), (cordM ??= new THREE.MeshBasicMaterial({ color: '#f4ecd8' }))); o.add(c); return c }); const s = o.getObjectByName(o.name + '_string'); if (s) s.visible = false; const H = 0.42 + 0.03 * +id.slice(3), z = [3, 5, 7, 8].includes(+id.slice(3)) ? -0.05 : 0; this.nocks = [new THREE.Vector3(0, H, z), new THREE.Vector3(0, -H, z)] }
   }

@@ -549,5 +549,12 @@ export class Game {
 
   // -- saving -------------------------------------------------------------------------------------------------------------------
   save() { let r = '', i = 0; const s = this.seen; while (i < s.length) { const v = s[i] >> 4; let n = 1; while (i + n < s.length && s[i + n] >> 4 === v && n < 4095) n++; r += v.toString(16) + n.toString(36) + ' '; i += n } return { v: 1, seed: (this.rnd() * 1e6) | 0, time: this.time, p: { ...this.p, moving: false }, f: this.f, track: this.track, pins: this.pins, seen: r } }
-  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); delete this.f.orders; delete this.f.recall; this.track = s.track; this.pins = s.pins ?? [...Object.keys(this.f.tasks).filter((id) => this.f.tasks[id].s === 'on').map((id) => ({ kind: 'task', id })), ...(['skill', 'recipe'].includes(s.track.kind) ? [s.track] : [])].slice(-PINS); let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
+  /** Foraging once had sickles. A save that still holds some gets what a smith would have paid for them. */
+  retire() {
+    const p = this.p, f = this.f, old = (id) => /^sickle\d$/.test(id), pay = (id, n = 1) => (p.gold += Math.round(VAL[+id[6]] * 6.4) * n); if (p.gear.sickle) { pay(p.gear.sickle); delete p.gear.sickle }
+    const clear = (l) => l.filter((s) => { if (!s || !old(s.id)) return true; pay(s.id, s.n); return false }); p.pack = clear(p.pack); if (f.grave) f.grave.items = clear(f.grave.items)
+    for (const id in p.bank) if (old(id)) { if (p.bank[id] > 0) pay(id, p.bank[id]); delete p.bank[id] } for (const id in f.made) if (old(id)) delete f.made[id]
+    this.pins = this.pins.filter((q) => !old(q.id)); if (old(this.track.id)) this.track = { kind: 'story' }
+  }
+  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); delete this.f.orders; delete this.f.recall; this.track = structuredClone(s.track); this.pins = s.pins ?? [...Object.keys(this.f.tasks).filter((id) => this.f.tasks[id].s === 'on').map((id) => ({ kind: 'task', id })), ...(['skill', 'recipe'].includes(s.track.kind) ? [s.track] : [])].slice(-PINS); this.retire(); let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
 }
