@@ -5,6 +5,7 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 **Play it: https://sburrell23.github.io/hearthscape/**
 
 - Seven lands, each with its own town, folk, creatures, music and boss
+- Seven companions to buy, one in each land, who follow you and lend a hand
 - One-on-one fights: every creature has a big attack that turns the ground red first. Move, or lose a huge bite of your health
 - Sixteen skills. Click one to see everything it can make, now and later
 - Swords, bows and staves. Every enemy fears one and shrugs off another
@@ -21,7 +22,7 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 | Wheel | Zoom |
 | Space | Pick a strongbox lock |
 | 1 2 3 | Sword, bow, staff |
-| F / R | Eat / recall to your hearth |
+| F | Eat |
 | L M I G K | Quest log, map, pack, gear, skills |
 
 The game saves by itself in your browser.

@@ -1,4 +1,5 @@
 import { workshop } from './works.js'
+import { Pet } from './pet.js'
 import { veil } from './veil.js'
 import { SPELL } from './strike.js'
 import * as THREE from 'three'
@@ -93,7 +94,7 @@ export class View {
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
-    this.marks = new Map()
+    this.marks = new Map(); this.pet = new Pet(this.scene)
   }
   suit() { const g = this.game.p.gear, name = g.body ? ITEMS[g.body].model : 's0', dress = () => { this.hero.helm(g.helm ? ITEMS[g.helm].model : null); this.hero.cloak(g.cloak ? ITEMS[g.cloak].model : null) }; if (this.hero?.name === name) return dress(); const old = this.hero; this.hero = new Rig(name); this.scene.add(this.hero.root); dress(); if (old) { this.hero.root.position.copy(old.root.position); this.hero.root.rotation.copy(old.root.rotation); old.dispose() } }
   particles() {
@@ -121,6 +122,7 @@ export class View {
     let mode = 'idle', tool = G.weapon?.id ?? null
     if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', study: () => 'scan', beam: () => 'beam', craft: () => 'craft' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : null } else if (A.kind === 'craft' || A.kind === 'study') tool = null }
     if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'; if (G.lock) { mode = 'steal'; tool = null } if (G.stunned) { mode = 'stun'; tool = null }
+    if (this.pet.update(dt, p, p.gear.pet ?? null, G.speed, this.yaw)) this.burst(this.pet.x, W.height(this.pet.x, this.pet.z) + 0.4, this.pet.z, '#ffe8b0', 8, 1.6)
     this.stars.visible = G.stunned; if (G.stunned) { this.stars.position.set(p.x, y + 1.95, p.z); this.stars.rotation.y = T * 4 }
     const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)

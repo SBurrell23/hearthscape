@@ -4,7 +4,7 @@ import * as W from './world.js'
 import { ITEMS, MAX_LEVEL, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PEACE = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PEACE = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -15,7 +15,7 @@ export class Game {
   constructor(save = null) {
     W.buildWorld(); this.rnd = mulberry32(save?.seed ?? (Date.now() & 0xffffff)); this.events = []; this.time = 0; this.marks = []
     this.p = { x: W.START.x, z: W.START.z, dir: 0.8, hp: 22, feed: 80, gold: 0, xp: Object.fromEntries(SKILL_IDS.map((s) => [s, 0])), pack: [], bank: {}, gear: {}, style: 'melee', buffs: {}, moving: false }
-    this.f = { hearths: {}, oaths: {}, gates: {}, boxes: {}, studied: {}, met: {}, made: {}, kills: {}, tasks: {}, step: 0, count: 0, home: 0, zones: { 1: true }, recall: 0, deaths: 0, won: false, tip: {} }
+    this.f = { hearths: {}, oaths: {}, gates: {}, boxes: {}, studied: {}, met: {}, made: {}, kills: {}, tasks: {}, step: 0, count: 0, home: 0, zones: { 1: true }, deaths: 0, won: false, tip: {} }
     this.track = { kind: 'story' }; this.pins = []; this.lock = null; this.seen = new Uint8Array(SEEN * SEEN)
     if (save) this.load(save)
     for (let n = 1; n < 7; n++) W.setGate(n, !!this.f.gates[n])
@@ -75,6 +75,12 @@ export class Game {
     const g = ITEMS[id], old = this.p.gear[g.slot]; if (this.inPack(id)) this.takePack(id, 1); else if (this.p.bank[id]) this.spend(id, 1); else return; this.p.gear[g.slot] = id; if (old) this.give(old, 1); if (g.style) this.p.style = g.style
     this.emit('gear'); this.emit('sound', { s: 'equip' })
   }
+
+  // -- companions ----------------------------------------------------------------------------------------------------------
+  /** How much your companion helps with something, as a fraction. */
+  perk(k) { return ITEMS[this.p.gear.pet]?.perk[k] ?? 0 }
+  /** Call one you own to your side, or send the one beside you home. */
+  callPet(id) { if (!this.f.made[id] || ITEMS[id]?.kind !== 'companion') return false; if (this.p.gear.pet === id) delete this.p.gear.pet; else this.p.gear.pet = id; this.emit('gear'); this.emit('sound', { s: 'equip' }); return true }
 
   // -- the three ways to fight ----------------------------------------------------------------------------------------------
   get weapon() { return ITEMS[this.p.gear[STYLES[this.p.style].slot]] }
@@ -150,14 +156,15 @@ export class Game {
     if (r.build) this.finishCraft(id, 1); else this.act = { kind: 'craft', id, n, done: 0, t: 0, secs: ['gear', 'key'].includes(ITEMS[id].kind) ? MAKE_BIG : MAKE }; return true
   }
   /** Seconds per swing, or per thing made. Focus speeds up the work, not the fighting. */
-  get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('phoenix') ? 0.87 : 1) }
+  get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('phoenix') ? 0.87 : 1) / (1 + this.perk('work')) }
   /** How far through a mouthful you are, 0 to 1, or null when you are free to eat again. */
   get eating() { return this.ate && this.time < this.eatT ? 1 - (this.eatT - this.time) / EAT : null }
+  healOf(id) { return Math.round(ITEMS[id].heal * (ITEMS[id].kind === 'food' ? 1 + this.perk('food') : 1)) }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'potion').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('potion1') ? 'potion1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT || this.stunned) return false
     if (!it.heal && !it.buff) return false; this.takePack(id, 1); this.eatT = this.time + EAT; this.ate = id
-    if (it.heal) { this.p.hp = Math.min(this.maxHp, this.p.hp + it.heal); this.emit('heal', { n: it.heal }) } if (it.feed) this.p.feed = Math.min(100, this.p.feed + it.feed); if (it.buff) { this.p.buffs[it.buff] = it.secs; this.say(`${BUFFS[it.buff][0]}: ${BUFFS[it.buff][1].toLowerCase()} for ${it.secs / 60} minutes.`, 'good') }
+    if (it.heal) { const n = this.healOf(id); this.p.hp = Math.min(this.maxHp, this.p.hp + n); this.emit('heal', { n }) } if (it.feed) this.p.feed = Math.min(100, this.p.feed + it.feed); if (it.buff) { this.p.buffs[it.buff] = it.secs; this.say(`${BUFFS[it.buff][0]}: ${BUFFS[it.buff][1].toLowerCase()} for ${it.secs / 60} minutes.`, 'good') }
     this.emit('sound', { s: it.kind === 'potion' ? 'drink' : 'eat' }); return true
   }
   drop(i) { const s = this.p.pack[i]; if (s && !['key', 'trophy'].includes(ITEMS[s.id].kind)) this.p.pack.splice(i, 1) }
@@ -165,7 +172,6 @@ export class Game {
   fetch(id, n = 9999) { if (!this.atTown) return; const k = Math.min(n, this.p.bank[id] ?? 0), l = k - this.add(id, k, true); this.p.bank[id] -= l; if (this.p.bank[id] <= 0) delete this.p.bank[id] }
   storeAll() { for (const id of new Set(this.p.pack.map((s) => s.id))) if (!['food', 'potion', 'key', 'gear', 'ammunition'].includes(ITEMS[id].kind)) this.store(id) }
   travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.1 }; this.emit('sound', { s: 'beam' }); return true }
-  recall() { if (!this.f.home) { this.say('Light a hearth first: you can only return to a lit one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`You can recall again in ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
   get nearPortal() { for (let z = 1; z < 8; z++) if (this.f.hearths[z] && dist(W.towns[z].slots.portal, this.p) < 3) return z; return 0 }
   /** Untracks what is finished: a recipe once you have made it, a skill once there is nothing left to learn. */
   tidy() { for (const { kind, id } of [...this.pins]) if (kind === 'recipe' ? RECIPES[id].build ? this.blocker(id)?.startsWith('Already') : ITEMS[id].kind === 'gear' && this.owns(id) : kind === 'skill' ? this.lv(id) >= MAX_LEVEL : this.f.tasks[id]?.s === 'done') this.ticked(kind, id) }
@@ -177,9 +183,9 @@ export class Game {
   }
   price(id, z) { return Math.max(1, Math.ceil(priceOf(id) * (this.f.oaths[z] ? 0.9 : 1))) }
   buy(npc, id, n = 1) {
-    const role = npc[0], z = +npc[1], c = this.price(id, z) * n; if (!SHOP(role, z).includes(id)) return false; if (this.p.gold < c) { this.say(`That costs ${c} gold. You have ${this.p.gold}.`, 'bad'); return false }
-    if (id === 'satchel' || id === 'haversack') { if (this.f.made[id]) { this.say('You already wear one.', 'bad'); return false } this.f.made[id] = 1; this.p.gold -= c; this.say('Seven more pack slots.', 'good'); this.emit('sound', { s: 'coin' }); return true }
-    this.p.gold -= c; if (ITEMS[id].kind === 'gear' && this.tier(ITEMS[id].slot) < ITEMS[id].tier) { this.p.bank[id] = (this.p.bank[id] ?? 0) + 1; this.wear(id) } else this.give(id, n); this.emit('sound', { s: 'coin' }); return true
+    if (ITEMS[id]?.price) n = 1; const role = npc[0], z = +npc[1], c = this.price(id, z) * n; if (!SHOP(role, z).includes(id)) return false; if (this.p.gold < c) { this.say(`That costs ${c} gold. You have ${this.p.gold}.`, 'bad'); return false }
+    if (ITEMS[id].price) { const pet = ITEMS[id].kind === 'companion'; if (this.f.made[id]) { this.say(pet ? `${ITEMS[id].name} is already yours.` : 'You already wear one.', 'bad'); return false } if (this.p.gold < c) return false; this.f.made[id] = 1; this.p.gold -= c; if (pet) { delete this.p.gear.pet; this.callPet(id) } this.say(pet ? `${ITEMS[id].name} is coming with you. ${ITEMS[id].note}.` : 'Seven more pack slots.', 'good'); this.emit('sound', { s: 'coin' }); return true }
+    this.p.gold -= c; this.give(id, n); this.emit('sound', { s: 'coin' }); return true
   }
   sell(npc, id, n = 1) { n = Math.min(n, this.inPack(id)); if (!n || !ITEMS[id].value) return false; this.takePack(id, n); this.earn(sellOf(id, npc[0]) * n); this.emit('sound', { s: 'coin' }); return true }
   rest(npc) { const z = +npc[1], c = REST(z); if (this.p.gold < c) { this.say(`A bed costs ${c} gold.`, 'bad'); return false } this.p.gold -= c; this.p.hp = this.maxHp; this.p.feed = 100; this.p.buffs.rested = 600; this.say('You sleep like a stone. 10% more xp for ten minutes.', 'good'); this.emit('rested'); this.emit('sound', { s: 'sleep' }); return true }
@@ -188,7 +194,7 @@ export class Game {
 
   // -- time ---------------------------------------------------------------------------------------------------------------
   step(dt) {
-    this.time += dt; const p = this.p; if (this.f.recall > 0) this.f.recall -= dt
+    this.time += dt; const p = this.p
     for (const k in p.buffs) if ((p.buffs[k] -= dt) <= 0) { delete p.buffs[k]; this.say(`${BUFFS[k][0]} wears off.`) }
     p.feed = Math.max(0, p.feed - dt / 15); const calm = this.time - this.lastHurt > 6; p.hp = Math.min(this.maxHp, p.hp + dt * this.maxHp * (p.feed > 40 ? 0.007 : p.feed > 0 ? 0.0035 : 0) * (calm ? 1.7 : 0.4))
     if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt); this.turnLock(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
@@ -211,7 +217,7 @@ export class Game {
     }
     if (a.go) { if (a.kind === 'fight' && Math.hypot(a.o.x - a.px, a.o.z - a.pz) > 1.2) this.approach(); return }
     if (a.o && a.kind !== 'station') this.p.dir = Math.atan2(a.o.x - this.p.x, a.o.z - this.p.z)
-    if (a.kind === 'beam') { a.t += dt; if (a.t >= a.secs) { const c = W.towns[a.to].slots.portal; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; if (a.recall) this.f.recall = RECALL; this.f.home = a.to; this.act = null; this.emit('beamed'); this.reveal(true) } return }
+    if (a.kind === 'beam') { a.t += dt; if (a.t >= a.secs) { const c = W.towns[a.to].slots.portal; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; this.f.home = a.to; this.act = null; this.emit('beamed'); this.reveal(true) } return }
     if (a.kind === 'talk') { this.f.met[a.id] = true; this.emit('talk', { id: a.id }); this.act = null; for (const [id, t] of Object.entries(this.f.tasks)) if (t.s === 'on' && TASK[id].goal.visit === a.id) this.finishTask(TASK[id]); return }
     if (a.kind === 'station') { this.emit('station', { zone: a.o.zone, st: a.o.st }); this.act = null; return }
     if (a.kind === 'box') { this.act = null; this.startLock(a.o); return }
@@ -248,7 +254,7 @@ export class Game {
     const M = MOBS[m.type], st = this.p.style, S = STYLES[st], w = this.weapon, [weak, resist] = this.ward(m), am = this.ammoFor()
     if (S.ammo && !am) { this.say(`You are out of ${S.ammo}s.`, 'bad'); this.emit('sound', { s: 'full' }); if (this.p.gear.sword) this.setStyle('melee'); else this.act = null; return }
     if (!m.aggro) this.rouse(m); m.calm = 0; this.nextHit = this.time + SWING; this.emit('attack', { style: st, id: m.id, tier: am ? +am.at(-1) : 0 })
-    let n = (w?.power ?? 2) * (1 + (this.lv('combat') + this.lv(st)) * 0.01) * (0.8 + this.rnd() * 0.4) * 1.3; if (this.buff('fury') || this.buff('phoenix')) n *= 1.25; n *= 1 + (ITEMS[this.p.gear.amulet]?.boost ?? 0)
+    let n = (w?.power ?? 2) * (1 + (this.lv('combat') + this.lv(st)) * 0.01) * (0.8 + this.rnd() * 0.4) * 1.3; if (this.buff('fury') || this.buff('phoenix')) n *= 1.25; n *= (1 + (ITEMS[this.p.gear.amulet]?.boost ?? 0)) * (1 + this.perk(st) + this.perk('might'))
     if (am) { n *= clamp(1 + (+am.at(-1) - w.tier) * 0.06, 0.7, 1.06); if (!(S.ammo === 'arrow' && this.rnd() < 0.55)) this.spend(am, 1) }
     const eff = st === weak ? 'weak' : st === resist ? 'resist' : ''; n *= eff === 'weak' ? WEAK : eff ? RESIST : 1
     n = Math.max(1, Math.round(n)); m.hp -= n; this.emit('hit', { id: m.id, n, eff })
@@ -298,7 +304,7 @@ export class Game {
 
   nodesStep() { if ((this.nt = (this.nt ?? 0) + 1) % 5) return; for (const n of this.nodes) if (n.back && n.back < this.time) { n.back = 0; n.left = this.hits(n); this.emit('grown', { id: n.id }) } }
   hurt(n, src, big) {
-    n *= 1 - this.armour / (this.armour + 60); if (this.buff('stone')) n *= 0.65; else if (this.buff('guard')) n *= 0.75
+    n *= (1 - this.armour / (this.armour + 60)) * (1 - this.perk('guard')); if (this.buff('stone')) n *= 0.65; else if (this.buff('guard')) n *= 0.75
     n = Math.max(1, Math.round(n)); this.p.hp -= n; this.lastHurt = this.time; this.emit('hurt', { n, big }); if (src && !this.act && !this.foe) this.foe = src.id
     if (this.act && ['gather', 'study', 'craft'].includes(this.act.kind) && src) this.foe = src.id
     if (this.p.hp <= 0) this.die()
@@ -515,5 +521,5 @@ export class Game {
 
   // -- saving -------------------------------------------------------------------------------------------------------------------
   save() { let r = '', i = 0; const s = this.seen; while (i < s.length) { const v = s[i] >> 4; let n = 1; while (i + n < s.length && s[i + n] >> 4 === v && n < 4095) n++; r += v.toString(16) + n.toString(36) + ' '; i += n } return { v: 1, seed: (this.rnd() * 1e6) | 0, time: this.time, p: { ...this.p, moving: false }, f: this.f, track: this.track, pins: this.pins, seen: r } }
-  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); delete this.f.orders; this.track = s.track; this.pins = s.pins ?? [...Object.keys(this.f.tasks).filter((id) => this.f.tasks[id].s === 'on').map((id) => ({ kind: 'task', id })), ...(['skill', 'recipe'].includes(s.track.kind) ? [s.track] : [])].slice(-PINS); let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
+  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); delete this.f.orders; delete this.f.recall; this.track = s.track; this.pins = s.pins ?? [...Object.keys(this.f.tasks).filter((id) => this.f.tasks[id].s === 'on').map((id) => ({ kind: 'task', id })), ...(['skill', 'recipe'].includes(s.track.kind) ? [s.track] : [])].slice(-PINS); let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
 }

@@ -71,6 +71,11 @@ for (const [id, n, z, v] of [['rope', 'Rope', 1, 5], ['nails', 'Nails', 1, 3], [
 for (const [id, n, z, d] of [['key1', 'Forged travel writ', 1, "Gets you through the King's toll gate."], ['key2', 'Webshears', 2, 'Cuts the great web on the road to the Drownmoor.'], ['key3', 'Goblin blasting keg', 3, 'Clears the rockslide below the Anvil Peaks. Stand back.'], ['key4', 'Master key', 4, 'Opens the sealed dwarven door to the desert.'], ['key5', 'Sunlamp', 5, 'Melts the ice wall of the Frostmarch.'], ['key6', 'Dragonfire horn', 6, 'Breaks the ward on the Black Gate.']]) item(id, n, 'key', z, 0, { note: d })
 item('satchel', 'Leather satchel', 'key', 1, 0, { note: 'Seven more pack slots.', price: 300 }); item('haversack', "Traveller's haversack", 'key', 4, 0, { note: 'Seven more pack slots.', price: 1800 })
 
+// -- companions: one for sale in each land, and one at a time comes along ------------------------------------------------------
+;[['Wick', 'an ember with opinions', 120, { work: 0.05 }, 'Gather and craft 5% faster'], ['Button', 'a mushroom that got up and followed', 300, { magic: 0.1 }, '10% more magic damage'], ['Puddle', 'a very small frog', 600, { food: 0.2 }, 'Food heals 20% more'], ['Rivet', 'a clockwork mole', 1000, { melee: 0.1 }, '10% more sword damage'],
+  ['Dune', 'a desert fox, mostly ears', 1600, { ranging: 0.1 }, '10% more bow damage'], ['Pudge', 'a penguin in a scarf', 2400, { guard: 0.1 }, 'You take 10% less damage'], ['Smoulder', 'a dragon, eventually', 3500, { might: 0.08, work: 0.05 }, '8% more damage of every kind, and work 5% faster']].forEach(([n, what, price, perk, note], i) => item('pet' + (i + 1), n, 'companion', i + 1, 0, { what, price, perk, note }))
+export const PETS = Object.keys(ITEMS).filter((i) => ITEMS[i].kind === 'companion')
+
 // -- equipment -----------------------------------------------------------------------------------------------------
 export const TIER = ['', 'Flint', 'Bronze', 'Iron', 'Blackiron', 'Dwarfsteel', 'Sunbrass', 'Mithril', 'Dawn']
 const SUIT = ['', 'Boarhide', 'Wolfpelt', 'Crocscale', 'Trollhide', 'Scorpion', 'Yeti', 'Gargoyle'], HELM = ['', 'Bronze', 'Iron', 'Blackiron', 'Dwarfsteel', 'Sunbrass', 'Mithril', 'Embersteel'], CLOAK = ['', 'Pheasant', 'Owl', 'Heron', 'Quill', 'Sunhawk', 'Goose-down', 'Raven']
@@ -182,18 +187,19 @@ export const STACK = 30, STACK_AMMO = 300, SLOTS_BASE = 28, SLOTS_MORE = 7
 export const stackOf = (id) => (ITEMS[id].kind === 'ammunition' ? STACK_AMMO : STACK)
 
 // -- trade ------------------------------------------------------------------------------------------------------------
-const odd = (z) => (z < 3 ? 1 : z < 5 ? 3 : z < 7 ? 5 : 7)
-/** What a trader keeps in stock. role: the letter their id starts with. */
+/** What a trader keeps in stock. role: the letter their id starts with. Nothing you could make yourself, and raw materials only from the lands behind you: what grows here is yours to gather. */
+const behind = (z, ...kinds) => kinds.flatMap((k) => Z.filter((t) => t < z).reverse().map((t) => k + t))
 export const SHOP = (role, z) => ({
-  s: ['bar' + z, ...(z > 1 ? ['bar' + (z - 1)] : []), 'ore' + z, 'nails', 'hatchet' + z, 'pick' + z, 'sword' + z, 'helm' + z, 'sickle' + odd(z)],
-  g: ['rope', 'fib' + z, 'crop' + z, 'wood' + z, 'rod' + odd(z), 'snare' + odd(z), 'cloak' + z, 'satchel', ...(z > 3 ? ['haversack'] : [])],
-  a: ['potion1', ...(z > 1 ? ['potion' + z] : []), 'herb' + z, 'ess' + z, 'rune' + z, 'gem' + z, 'staff' + z, 'amulet' + z],
-  r: ['arrow' + z, 'crit' + z, 'hide' + z, 'bow' + z, 'body' + z, ...(z === 1 ? ['flint'] : [])],
-  i: ['grill' + z, 'dish' + z, 'steak', 'fish' + z],
+  s: [...behind(z, 'ore'), ...(z > 1 ? ['flint'] : [])],
+  g: ['pet' + z, 'satchel', ...(z > 3 ? ['haversack'] : []), ...behind(z, 'wood', 'fib', 'crop')],
+  a: behind(z, 'herb', 'ess', 'gem', 'odd'),
+  r: behind(z, 'hide', 'crit'),
+  i: [...behind(z, 'fish'), ...(z > 1 ? ['meat'] : [])],
 })[role] ?? []
+export const TRADES = 'sgari'
 const LIKES = { s: /^(ore|bar|nails|cog|sword|helm|hatchet|pick|sickle|gem)/, g: /^(trink|fib|wood|rope|weave|cloak|crop|moonsilk|tapestry|badge)/, a: /^(herb|ess|rune|gem|potion|staff|amulet|odd|tar|sunoil|lens|ward|sigil|lantern)/, r: /^(hide|crit|arrow|bow|body|odd|snare|rod|badge)/, i: /^(fish|grill|dish|crop|meat|steak)/ }
 export const likes = (role, id) => !!LIKES[role]?.test(id)
 export const priceOf = (id) => ITEMS[id].price ?? Math.max(2, Math.ceil(ITEMS[id].value * (ITEMS[id].kind === 'ammunition' ? 1.6 : 3)))
 /** Traders pay more for what they deal in. */
 export const sellOf = (id, role) => Math.max(ITEMS[id].value ? 1 : 0, Math.floor(ITEMS[id].value * (likes(role, id) ? 0.8 : 0.45)))
-export const REST = (z) => 8 * z
+export const REST = (z) => [0, 12, 28, 50, 80, 120, 170, 230][z]

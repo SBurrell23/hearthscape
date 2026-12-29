@@ -37,6 +37,7 @@ export class Bot {
     const g = this.g, n = this.next(); if (!n) return; this.goal = n; const p = g.p
     const key = (STORY[g.f.step]?.id ?? '') + ' | ' + (n.text ?? n.do).replace(/ \(.*/, ''); this.why[key] = (this.why[key] ?? 0) + 1
     if (g.slots - p.pack.length < 2) { if (g.atTown) { this.pause(3); g.storeAll(); if (g.slots - p.pack.length < 2) for (const s of [...p.pack]) if (!['food', 'ammunition'].includes(ITEMS[s.id].kind) || ITEMS[s.id].zone < g.reachZone - 1) g.store(s.id); if (g.slots - p.pack.length < 2) for (const s of [...p.pack].slice(8)) g.store(s.id); return } return this.walk(near(g)) }
+    const z = g.atTown, pet = 'pet' + z, due = (id) => RECIPES[id]?.cost.gold ?? 0; if (z && !g.f.made[pet] && p.gold > ITEMS[pet].price + 1.15 * ((g.f.oaths[z] ? 0 : due('oath' + z)) + due('hearth' + (z + 1)))) { this.pause(6); g.buy('g' + z, pet); return }
     if (n.do === 'craft') { if (n.here || (n.build ? Math.hypot(n.x - p.x, n.z - p.z) < 3.5 : g.nearStation(RECIPES[n.id].at))) { this.pause(2.5); g.craft(n.id, n.times) || this.walk(near(g)); return } return this.walk(n, 2.4) }
     if (n.do === 'equip') { this.pause(2); g.wear(n.id); return }
     if (n.do === 'fetch') { this.pause(2); g.fetch(n.id, 12); return }
@@ -52,7 +53,7 @@ export class Bot {
   }
   beam(n) {
     const g = this.g, r = g.route(n); if (!r.via) return false
-    if (g.nearPortal) { this.pause(2.5); g.travel(r.to); return true } if (g.f.recall <= 0 && Math.hypot(W.towns[r.via].x - g.p.x, W.towns[r.via].z - g.p.z) > 110 && g.time - g.lastHurt > 5) { g.recall(); return true } this.walk(W.towns[r.via].slots.portal, 0.8, true); return true
+    if (g.nearPortal) { this.pause(2.5); g.travel(r.to); return true } this.walk(W.towns[r.via].slots.portal, 0.8, true); return true
   }
   walk(o, reach = 1.5, raw = false) { const g = this.g; if (!raw && this.beam({ ...o, do: 'go' })) return; const q = W.findPath(g.p.x, g.p.z, o.x, o.z, reach); if (q?.length) { g.stop(); g.path = q } else if (!q) { this.stuckAt = (this.stuckAt ?? 0) + 1; g.moveTo(o.x + Math.random() * 6 - 3, o.z + Math.random() * 6 - 3) } }
 }
