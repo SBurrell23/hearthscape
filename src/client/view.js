@@ -77,7 +77,7 @@ export class View {
     for (const p of W.boxes) put(p.x, p.z, { m: 'box', box: p.id, x: p.x, y: W.height(p.x, p.z), z: p.z, s: 1.1, rot: p.rot })
     for (const n of this.game.nodes) { const K = NODES[n.type].kind; if (K === 'fish' || K === 'folk') continue; put(n.x, n.z, { m: n.type, node: n, K, x: n.x, y: W.height(n.x, n.z) - 0.02, z: n.z, s: n.scale, rot: n.rot }) }
     for (const g of W.GATES) if (g) put(g.x, g.z, { m: 'gate' + g.n, gate: g.n, x: g.x, y: W.height(g.x, g.z), z: g.z, s: 1.12, rot: g.dir ? 0 : Math.PI / 2 })
-    for (const c of W.towns) if (c) for (const [k, p] of Object.entries(c.slots)) put(p.x, p.z, { m: `st_${k}${c.zone}`, slot: k, zone: c.zone, x: p.x, y: W.height(p.x, p.z), z: p.z, s: 1, rot: p.rot })
+    for (const c of W.towns) if (c) for (const [k, p] of Object.entries(c.slots)) put(p.x, p.z, { m: `st_${k}${c.zone}`, slot: k, zone: c.zone, x: p.x, y: W.height(p.x, p.z), z: p.z, s: k === 'pets' ? 0.78 : 1, rot: p.rot })
     const f = W.CAMP0.slots.range; put(f.x, f.z, { m: 'st_range0', x: f.x, y: W.height(f.x, f.z), z: f.z, s: 1, rot: 0.4 })
   }
   modelOf(o) {
