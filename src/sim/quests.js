@@ -1,4 +1,4 @@
-// The story, the fliers on each town's board, and everything people say.
+// The story, the quests people give, and everything people say.
 // A story step is done when its goal is met AND its skill levels are reached.
 // Goals: item, hearth, oath, kill (with an optional style), rob, talk, tasks, gate.
 import { XPZ, VAL } from './data.js'
@@ -24,7 +24,7 @@ export const STORY = [
   S('hearth1', 1, 'Light the hearth', 'The village hearth has been cold for nine years. Bring oak and flint, and do what your family always did.', { hearth: 1 }, { woodcutting: 3 }),
   S('pick', 1, 'Into the rock', 'Make a flint pickaxe, dig copper, and smelt three bronze bars at the forge.', { item: 'bar1', n: 3 }, { mining: 3 }),
   S('hatchet2', 1, 'Bronze', 'Forge a bronze hatchet. Better trees grow past the vale.', { item: 'hatchet2', n: 1 }, { smithing: 4 }),
-  S('board1', 1, 'Help wanted', 'The flier board by the hearth has work on it. Finish two fliers for the people of Thistlewick.', { tasks: 1, n: 2 }, { foraging: 3 }),
+  S('board1', 1, 'Help wanted', 'Anyone with a mark over their head has a quest for you. Finish two for the people of Thistlewick.', { tasks: 1, n: 2 }, { foraging: 3 }),
   S('rob', 1, 'Tax return', 'REEVE MAUD: "The King\'s clerks carry our coin in their own pockets. Somebody ought to carry it back." Pick a tax clerk\'s pocket five times.', { rob: 'folk1', n: 5 }),
   S('bow', 1, 'Fletcher\'s lesson', 'Snare pheasants for plumes, then make a shortbow and arrows. Boars fear arrows: bring down three with the bow.', { kill: 'm1b', n: 3, style: 'ranging' }, { hunting: 2, fletching: 2 }),
   S('staff', 1, 'Nettie\'s lesson', 'Draw essence from the wind stones, carve runes and a staff. Armour is no use against spells: beat three crown recruits with magic.', { kill: 'm1c', n: 3, style: 'magic' }, { runecraft: 3 }),
@@ -37,7 +37,7 @@ export const STORY = [
   S('hearth2', 2, 'A cold hearth among the trees', 'Light the hearth of Silverbough. Lit hearths are portals: step from any one to any other.', { hearth: 2 }),
   S('ithrielle', 2, 'The lady who does not speak', 'Find Lady Ithrielle. The elves say she has not said a word in nine years.', { talk: 'n2' }),
   S('iron', 2, 'Iron under moss', 'Mine iron and smelt four bars.', { item: 'bar2', n: 4 }, { mining: 7, smithing: 7 }),
-  S('board2', 2, 'Quiet errands', 'Finish two fliers in Silverbough.', { tasks: 2, n: 2 }, { foraging: 9 }),
+  S('board2', 2, 'Quiet errands', 'Finish two quests for the elves of Silverbough. They will ask quietly.', { tasks: 2, n: 2 }, { foraging: 9 }),
   S('lantern', 2, 'Borrowed moonlight', 'Forge two moon lanterns. The road to the Weaver is dark on purpose.', { item: 'lantern', n: 2 }, { smithing: 8 }),
   S('poachers', 2, 'Poached', 'The King\'s poachers are emptying the wood. Stop six of them.', { kill: 'm2c', n: 6 }, { hunting: 8 }),
   S('oath2', 2, 'The Moon Oath', 'Lady Ithrielle opens her mouth for the first time in nine years: "Bring silk and lanterns. We will swear."', { oath: 2 }, { crafting: 10, woodcutting: 9 }),
@@ -49,7 +49,7 @@ export const STORY = [
   S('hearth3', 3, 'Damp wood', 'Everything here is wet, including the firewood. Light the hearth of Mudwallow anyway.', { hearth: 3 }),
   S('grizzlenub', 3, 'The boss', 'Find Boss Grizzlenub, who is in charge, as he will mention.', { talk: 'n3' }),
   S('tar', 3, 'A useful stink', 'Brew three pots of bog tar at the still.', { item: 'tar', n: 3 }, { alchemy: 13 }),
-  S('board3', 3, 'Goblin paperwork', 'Finish two fliers in Mudwallow. Spelling varies.', { tasks: 3, n: 2 }, { hunting: 13, fishing: 14 }),
+  S('board3', 3, 'Goblin paperwork', 'Finish two quests in Mudwallow. Get the details in writing. Spelling varies.', { tasks: 3, n: 2 }, { hunting: 13, fishing: 14 }),
   S('marauders', 3, 'Mud tax', 'Crown marauders are collecting the mud tax with clubs. Return six of the clubs.', { kill: 'm3c', n: 6 }, { thieving: 12 }),
   S('oath3', 3, 'The Mud Oath', 'Goblins swear on supper. Bring tar, cloth and gumbo to the hearth.', { oath: 3 }, { cooking: 15, crafting: 14 }),
   S('biron', 3, 'Blackiron tools', 'Forge a blackiron pickaxe for the peaks ahead.', { item: 'pick4', n: 1 }, { smithing: 16, mining: 16 }),
@@ -61,7 +61,7 @@ export const STORY = [
   S('brunhild', 4, 'The Thane', 'Find Thane Brunhild Orebeard, who is polishing an axe at nobody in particular.', { talk: 'n4' }),
   S('cogs', 4, 'Wheels within wheels', 'Smelt dwarfsteel and cut four cogs.', { item: 'cog', n: 4 }, { smithing: 20 }),
   S('sappers', 4, 'Undermined', 'Crown sappers are digging under the town. Stop seven.', { kill: 'm4c', n: 7 }, { cooking: 19 }),
-  S('board4', 4, 'Dwarven overtime', 'Finish two fliers in Kharn Dural.', { tasks: 4, n: 2 }, { fishing: 20 }),
+  S('board4', 4, 'Dwarven overtime', 'Finish two quests for the dwarves of Kharn Dural.', { tasks: 4, n: 2 }, { fishing: 20 }),
   S('lens', 4, 'An eye for detail', 'Grind two topaz lenses.', { item: 'lens', n: 2 }, { mining: 21, crafting: 21 }),
   S('oath4', 4, 'The Anvil Oath', 'THANE BRUNHILD: "Dwarves do not swear lightly. We swear HEAVILY." Bring cogs, lenses and steel.', { oath: 4 }, { smithing: 22 }),
   S('dtools', 4, 'Dwarfsteel tools', 'Forge a dwarfsteel pickaxe.', { item: 'pick5', n: 1 }, { woodcutting: 21 }),
@@ -73,7 +73,7 @@ export const STORY = [
   S('ushka', 5, 'The caravan-mother', 'Find Caravan-Mother Ushka, who knows the price of everything.', { talk: 'n5' }),
   S('sunoil', 5, 'Bottled noon', 'Press three flasks of sun oil.', { item: 'sunoil', n: 3 }, { alchemy: 26, foraging: 25 }),
   S('lancers', 5, 'The wells', 'Crown lancers sit on every well. Unseat seven.', { kill: 'm5c', n: 7 }, { hunting: 25 }),
-  S('board5', 5, 'Bazaar business', 'Finish two fliers in Qasira.', { tasks: 5, n: 2 }, { cooking: 26 }),
+  S('board5', 5, 'Bazaar business', 'Finish two quests for the people of Qasira.', { tasks: 5, n: 2 }, { cooking: 26 }),
   S('oath5', 5, 'The Sun Oath', 'Hobgoblins swear in cloth, oil and rubies, and check all three for quality.', { oath: 5 }, { crafting: 27 }),
   S('stools', 5, 'Sunbrass tools', 'Forge a sunbrass pickaxe.', { item: 'pick6', n: 1 }, { smithing: 28, woodcutting: 27 }),
   S('sekhar', 5, 'Sekhar the Undying', 'The pharaoh sold his rest. Go into the tomb and give it back to him.', { kill: 'b5', n: 1 }, { combat: 29, vitality: 21 }),
@@ -84,7 +84,7 @@ export const STORY = [
   S('signy', 6, 'The Jarl', 'Find Jarl Signy Icebraid. Look up.', { talk: 'n6' }),
   S('wards', 6, 'Against the cold', 'Carve two frost wards.', { item: 'ward', n: 2 }, { runecraft: 32, mining: 32 }),
   S('berserk', 6, 'Men who shout', 'Crown berserkers hold the passes. Quiet eight.', { kill: 'm6c', n: 8 }, { foraging: 31 }),
-  S('board6', 6, 'Large favours', 'Finish two fliers in Hjolmgard. Everything here is heavier than it looks.', { tasks: 6, n: 2 }, { fishing: 31 }),
+  S('board6', 6, 'Large favours', 'Finish two quests in Hjolmgard. Everything here is heavier than it looks.', { tasks: 6, n: 2 }, { fishing: 31 }),
   S('oath6', 6, 'The Winter Oath', 'JARL SIGNY: "We forgive the dragon. We do not forgive the King." Swear it at the hearth.', { oath: 6 }, { runecraft: 33, cooking: 33 }),
   S('mtools', 6, 'Mithril tools', 'Forge a mithril pickaxe.', { item: 'pick7', n: 1 }, { smithing: 34, woodcutting: 32 }),
   S('dragon', 6, 'Vyrmgard the White', 'The King wears her stolen egg in his treasury and she does as he says. End it.', { kill: 'b6', n: 1 }, { combat: 35, vitality: 25 }),
@@ -95,7 +95,7 @@ export const STORY = [
   S('rowena', 7, 'The captain', 'Find Captain Rowena Ash, who used to guard the King.', { talk: 'n7' }),
   S('ember', 7, 'Embersteel', 'Smelt five bars of embersteel, the metal the crown is made of.', { item: 'bar7', n: 5 }, { smithing: 37, mining: 38 }),
   S('sigils', 7, 'The shape of morning', 'Carve three dawn sigils.', { item: 'sigil', n: 3 }, { runecraft: 38 }),
-  S('board7', 7, 'What is left', 'Finish two fliers in Lastlight.', { tasks: 7, n: 2 }, { foraging: 36, thieving: 36 }),
+  S('board7', 7, 'What is left', 'Finish two quests for whoever is left in Lastlight.', { tasks: 7, n: 2 }, { foraging: 36, thieving: 36 }),
   S('guards', 7, 'The Kingsguard', 'Rowena trained them. She asks you to be quick. Defeat eight.', { kill: 'm7c', n: 8 }, { cooking: 38 }),
   S('oath7', 7, 'The Last Oath', 'His own people swear against him. All seven nations stand with you.', { oath: 7 }, { runecraft: 39 }),
   S('dawn', 7, 'A weapon called Dawn', 'Make a Dawn weapon: blade, bow or staff. The King changes his ward as he bleeds, so keep the others close.', { dawn: 1 }, { smithing: 38 }),
@@ -104,7 +104,7 @@ export const STORY = [
 ]
 
 const T = (id, by, title, text, goal, gold, ...sk) => { const zone = +id[1]; return { id, zone, npc: by + zone, title, text, goal, reward: { gold, xp: Object.fromEntries(sk.map((s) => [s, Math.round(XPZ[zone] * 9)])) } } }
-/** Six fliers on every board. deliver takes the items away; the rest count what you do after taking the flier. visit sends you to someone in another town. */
+/** Six quests in every town. deliver takes the items away; the rest count what you do after accepting. visit sends you to someone in another town. */
 export const TASKS = [
   T('t1a', 'i', 'Turnips wanted', '"Pie night is Thursday. It is Thursday. Six turnips, no questions."', { deliver: 'crop1', n: 6 }, 30, 'foraging', 'cooking'),
   T('t1b', 'g', 'Feather beds', '"Four pheasant plumes. The pheasants will not mind. The pheasants will mind a little."', { deliver: 'crit1', n: 4 }, 35, 'hunting', 'crafting'),

@@ -3,7 +3,7 @@ import * as W from './world.js'
 import { ITEMS, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, WEAK = 1.45, RESIST = 0.6
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -14,13 +14,14 @@ export class Game {
   constructor(save = null) {
     W.buildWorld(); this.rnd = mulberry32(save?.seed ?? (Date.now() & 0xffffff)); this.events = []; this.time = 0; this.marks = []
     this.p = { x: W.START.x, z: W.START.z, dir: 0.8, hp: 22, feed: 80, gold: 0, xp: Object.fromEntries(SKILL_IDS.map((s) => [s, 0])), pack: [], bank: {}, gear: {}, style: 'melee', buffs: {}, moving: false }
-    this.f = { hearths: {}, oaths: {}, gates: {}, boxes: {}, studied: {}, met: {}, made: {}, kills: {}, tasks: {}, orders: {}, step: 0, count: 0, home: 0, zones: { 1: true }, recall: 0, deaths: 0, won: false, tip: {} }
-    this.track = { kind: 'story' }; this.seen = new Uint8Array(SEEN * SEEN)
+    this.f = { hearths: {}, oaths: {}, gates: {}, boxes: {}, studied: {}, met: {}, made: {}, kills: {}, tasks: {}, step: 0, count: 0, home: 0, zones: { 1: true }, recall: 0, deaths: 0, won: false, tip: {} }
+    this.track = { kind: 'story' }; this.pins = []; this.lock = null; this.seen = new Uint8Array(SEEN * SEEN)
     if (save) this.load(save)
     for (let n = 1; n < 7; n++) W.setGate(n, !!this.f.gates[n])
     this.nodes = W.nodes.map((n) => ({ ...n, left: this.hits(n), back: 0 })); this.nodeById = new Map(this.nodes.map((n) => [n.id, n])); this.byType = {}
     for (const n of this.nodes) (this.byType[n.type] ??= []).push(n)
     this.mobs = W.mobSpawns.map((m) => ({ ...m, hx: m.x, hz: m.z, dir: this.rnd() * 6, hp: MOBS[m.type].hp, max: MOBS[m.type].hp, wait: this.rnd() * 4, tx: m.x, tz: m.z, hit: 0, sp: 5, aggro: false, dead: 0, stuck: 0, moving: false })); this.mobById = new Map(this.mobs.map((m) => [m.id, m]))
+    if (W.isBlocked(this.p.x, this.p.z)) for (let k = 0, { x, z } = this.p; k < 400; k++) { const a = k * 2.4, R = 0.5 + k * 0.05, u = x + Math.cos(a) * R, v = z + Math.sin(a) * R; if (!W.isBlocked(u, v)) { this.p.x = u; this.p.z = v; break } }
     this.act = null; this.path = []; this.steer = null; this.idle = 0; this.lastHurt = -99; this.eatT = 0; this.stunT = 0; this.reveal(true)
   }
   hits(n) { const h = GATHER[NODES[n.type].kind].hits; return h + ((this.rnd() * 3) | 0) - 1 }
@@ -103,7 +104,7 @@ export class Game {
   canTimes(id) { let n = 99; for (const [k, c] of Object.entries(RECIPES[id].cost)) n = Math.min(n, Math.floor(this.has(k) / c)); return n }
 
   // -- commands ---------------------------------------------------------------------------------------------------------
-  stop() { this.act = null; this.path = []; this.steer = null }
+  stop() { this.act = null; this.lock = null; this.path = []; this.steer = null }
   moveTo(x, z, limit = 60000) { this.stop(); this.foeHold = this.time + 0.5; this.path = W.findPath(this.p.x, this.p.z, x, z, 0, limit) ?? [] }
   /** Keep heading for a point that keeps moving: straight at it when the way is clear, round things when it is not. Call it every frame. */
   follow(x, z) {
@@ -112,7 +113,7 @@ export class Game {
     let clear = true; for (let s = 0.3; s < d && clear; s += 0.3) clear = !W.isBlocked(p.x + ((x - p.x) / d) * s, p.z + ((z - p.z) / d) * s)
     if (clear) this.setSteer(x - p.x, z - p.z); else { this.around = this.time + 0.25; this.moveTo(x, z, 5000) }
   }
-  setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } this.act = null; this.path = []; this.steer = [dx, dz] }
+  setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } this.act = null; this.lock = null; this.path = []; this.steer = [dx, dz] }
   /** Walk to something and use it. */
   use(kind, id, want) {
     const o = this.find(kind, id); if (!o || this.stunned) return false; if (['gather', 'fight', 'study'].includes(kind) && this.act?.kind === kind && this.act.id === id) return true; this.stop(); this.act = { kind, id, o, t: 0, go: true }; if (kind === 'fight') this.foe = id
@@ -161,7 +162,7 @@ export class Game {
   travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.4 }; this.emit('sound', { s: 'beam' }); return true }
   recall() { if (!this.f.home) { this.say('Light a hearth first: you can only return to a lit one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`You can recall again in ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
   get nearPortal() { for (let z = 1; z < 8; z++) if (this.f.hearths[z] && dist(W.towns[z].slots.portal, this.p) < 3) return z; return 0 }
-  accept(id) { const t = TASK[id]; if (this.f.tasks[id] || this.atTown !== t.zone) return false; this.f.tasks[id] = { s: 'on', n: 0 }; this.emit('task', { id, s: 'on' }); this.checkTasks(); return true }
+  accept(id) { const t = TASK[id]; if (this.f.tasks[id] || this.atTown !== t.zone) return false; this.f.tasks[id] = { s: 'on', n: 0 }; this.pin('task', id); this.emit('task', { id, s: 'on' }); this.checkTasks(); return true }
   turnIn(id) {
     const t = TASK[id], g = t.goal; if (this.f.tasks[id]?.s !== 'on' || !g.deliver || this.count(g.deliver) < g.n) return false
     this.spend(g.deliver, g.n); this.finishTask(t); return true
@@ -174,17 +175,15 @@ export class Game {
   }
   sell(npc, id, n = 1) { n = Math.min(n, this.inPack(id)); if (!n || !ITEMS[id].value) return false; this.takePack(id, n); this.earn(sellOf(id, npc[0]) * n); this.emit('sound', { s: 'coin' }); return true }
   rest(npc) { const z = +npc[1], c = REST(z); if (this.p.gold < c) { this.say(`A bed costs ${c} gold.`, 'bad'); return false } this.p.gold -= c; this.p.hp = this.maxHp; this.p.feed = 100; this.p.buffs.rested = 600; this.say('You sleep like a stone. 10% more xp for ten minutes.', 'good'); this.emit('rested'); this.emit('sound', { s: 'sleep' }); return true }
-  /** Standing orders on the board: two at a time, always replaced. They pay better than any trader. */
-  ordersAt(z) { const o = (this.f.orders[z] ??= []); while (o.length < 2) o.push(this.newOrder(z, o[0]?.id)); return o }
-  newOrder(z, not) { const K = ['wood', 'ore', 'fib', 'crop', 'herb', 'fish', 'crit', 'gem', 'grill', 'trink', 'arrow'], t = this.rnd() < 0.7 || z === 1 ? z : z - 1; let id; do id = K[(this.rnd() * K.length) | 0] + t; while (id === not); const n = id.startsWith('arrow') ? 25 : /^(gem|trink|crit)/.test(id) ? 3 + ((this.rnd() * 3) | 0) : 6 + ((this.rnd() * 5) | 0); return { id, n, gold: Math.round(ITEMS[id].value * n * 1.5 + 4 * z) } }
-  fillOrder(z, i) { const o = this.ordersAt(z)[i]; if (this.atTown !== z || !o || this.has(o.id) < o.n) return false; this.spend(o.id, o.n); this.earn(o.gold); this.f.made.orders = (this.f.made.orders ?? 0) + 1; this.f.orders[z][i] = this.newOrder(z, o.id); this.emit('sound', { s: 'coin' }); this.emit('order'); return true }
+  /** Untaken quests in a town, and who has them. */
+  offers(z) { return TASKS.filter((t) => t.zone === z && !this.f.tasks[t.id]) }
 
   // -- time ---------------------------------------------------------------------------------------------------------------
   step(dt) {
     this.time += dt; const p = this.p; if (this.f.recall > 0) this.f.recall -= dt
     for (const k in p.buffs) if ((p.buffs[k] -= dt) <= 0) { delete p.buffs[k]; this.say(`${BUFFS[k][0]} wears off.`) }
     p.feed = Math.max(0, p.feed - dt / 15); const calm = this.time - this.lastHurt > 6; p.hp = Math.min(this.maxHp, p.hp + dt * this.maxHp * (p.feed > 40 ? 0.007 : p.feed > 0 ? 0.0035 : 0) * (calm ? 2.6 : 0.6))
-    if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
+    if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt); this.turnLock(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
     if ((this.tick = (this.tick ?? 0) + dt) > 0.25) { this.tick = 0; const t = this.atTown; if (t && !this.f.met['t' + t]) { this.f.met['t' + t] = true; this.emit('town', { z: t }) } this.checkStory(); this.checkTasks() }
   }
   get speed() { return 4.9 * (this.buff('swift') || this.buff('phoenix') ? 1.25 : 1) * (this.p.feed <= 0 ? 0.88 : 1) }
@@ -207,7 +206,7 @@ export class Game {
     if (a.kind === 'beam') { a.t += dt; if (a.t >= a.secs) { const c = W.towns[a.to].slots.portal; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; if (a.recall) this.f.recall = RECALL; this.f.home = a.to; this.act = null; this.emit('beamed'); this.reveal(true) } return }
     if (a.kind === 'talk') { this.f.met[a.id] = true; this.emit('talk', { id: a.id }); this.act = null; for (const [id, t] of Object.entries(this.f.tasks)) if (t.s === 'on' && TASK[id].goal.visit === a.id) this.finishTask(TASK[id]); return }
     if (a.kind === 'station') { this.emit('station', { zone: a.o.zone, st: a.o.st }); this.act = null; return }
-    if (a.kind === 'box') { this.openBox(a.o); this.act = null; return }
+    if (a.kind === 'box') { this.act = null; this.startLock(a.o); return }
     if (a.kind === 'gate') { this.openGate(a.id); this.act = null; return }
     if (a.kind === 'grave') { const g = this.f.grave; for (const s of g.items) this.give(s.id, s.n); this.f.grave = null; this.say('You recover your materials.', 'good'); this.emit('sound', { s: 'box' }); this.act = null; return }
     if (a.kind === 'fight') { if (a.o.dead) { this.act = null; return } if (dist(this.p, a.o) > this.range() + (SWING - a.t <= WINDUP ? 1.4 : 0.5)) { this.approach(); return } }
@@ -263,8 +262,17 @@ export class Game {
       this.emit('made', { id })
     }
   }
+  // -- strongbox locks: a pick sweeps round the dial, and you press as it crosses the notch. Twice. ----------------------------------
+  startLock(o) { if (this.f.boxes[o.id]) { this.say('Empty.'); return } this.lock = { o, n: 0, need: 2 }; this.tumbler(); this.emit('sound', { s: 'open' }); this.emit('lock') }
+  /** Sets the next notch: at least half a lap away. A better thief gets a wider one, the second is quicker and runs the other way. */
+  tumbler() { const l = this.lock, wide = 0.115 + clamp((this.lv('thieving') - 3 * l.o.zone) * 0.0025, 0, 0.045); Object.assign(l, { at: 0, dir: l.n % 2 ? -1 : 1, from: 0.5 + this.rnd() * (0.45 - wide), wide, secs: l.n ? 1.3 : 1.6 }) }
+  turnLock(dt) { const l = this.lock; if (!l) return; l.at += dt / l.secs; if (l.at > l.from + l.wide + 0.02) this.jam() }
+  /** Press now. True if the pick was in the notch. */
+  pick() { const l = this.lock; if (!l || this.stunned || l.at < 0.08) return false; if (l.at < l.from || l.at > l.from + l.wide) { this.jam(); return false } this.emit('sound', { s: 'pick' }); this.emit('notch', { n: ++l.n }); if (l.n >= l.need) { this.lock = null; this.openBox(l.o) } else this.tumbler(); return true }
+  /** The trap in the lock goes off. */
+  jam() { const z = this.lock.o.zone, n = Math.min(Math.ceil(this.p.hp) - 1, Math.round(this.maxHp * 0.16) + z); this.lock = null; this.p.hp = Math.max(1, this.p.hp - n); this.lastHurt = this.time; this.stunT = this.time + LOCKED; this.emit('jam'); this.emit('hurt', { n }); this.say('The lock bites back! You are stunned for a moment. The box is still shut.', 'bad') }
   openBox(o) {
-    if (this.f.boxes[o.id]) { this.say('Empty.'); return } this.f.boxes[o.id] = true; const z = o.zone, n = Object.keys(this.f.boxes).length
+    this.f.boxes[o.id] = true; const z = o.zone, n = Object.keys(this.f.boxes).length
     this.earn(VAL[z] * 8 + 10); this.give('gem' + z, 1); this.give(z > 1 ? 'bar' + (z - 1) : 'rope', 3); this.give(z > 1 ? 'dish' + (z - 1) : 'potion1', 2); this.gain('thieving', XPZ[z] * 4); this.say('You spring the lock of a royal strongbox.', 'good'); this.say(LOGS[(n - 1) % LOGS.length], 'lore'); this.emit('sound', { s: 'box' }); this.emit('box', { id: o.id })
   }
   openGate(n) {
@@ -344,7 +352,12 @@ export class Game {
     this.f.step++; this.f.count = 0; const nx = STORY[this.f.step]; if (nx?.goal.kill?.startsWith('b') && this.f.kills[nx.goal.kill]) this.f.count = 1
     this.earn(6 * s.ch + 2); for (const k of Object.keys(s.req)) if (SKILLS[k]) this.gain(k, XPZ[s.ch] * 4); this.emit('step', { done: s, next: nx, chapter: nx && nx.ch !== s.ch ? nx.ch : 0 })
   }
-  finishTask(t) { this.f.tasks[t.id].s = 'done'; for (const [k, n] of Object.entries(t.reward.xp)) this.gain(k, n); this.earn(t.reward.gold); this.emit('task', { id: t.id, s: 'done' }); this.say(`Flier done: ${t.title}. +${t.reward.gold} gold.`, 'good'); if (this.track.kind === 'task' && this.track.id === t.id) this.track = { kind: 'story' } }
+  finishTask(t) { this.f.tasks[t.id].s = 'done'; for (const [k, n] of Object.entries(t.reward.xp)) this.gain(k, n); this.earn(t.reward.gold); this.emit('task', { id: t.id, s: 'done' }); this.say(`Quest done: ${t.title}. +${t.reward.gold} gold.`, 'good'); this.unpin('task', t.id) }
+  /** Things you keep an eye on, besides the story. The tracked one is what the arrow follows. */
+  isPinned(kind, id) { return this.pins.some((p) => p.kind === kind && p.id === id) }
+  pin(kind, id) { if (!this.isPinned(kind, id)) { this.pins.push({ kind, id }); if (this.pins.length > PINS) { const o = this.pins.find((p) => !(p.kind === this.track.kind && p.id === this.track.id)); this.pins.splice(this.pins.indexOf(o), 1) } } }
+  unpin(kind, id) { this.pins = this.pins.filter((p) => p.kind !== kind || p.id !== id); if (this.track.kind === kind && this.track.id === id) this.track = { kind: 'story' } }
+  follows(kind, id) { this.track = kind === 'story' ? { kind } : { kind, id }; if (kind !== 'story') this.pin(kind, id) }
   checkTasks() { for (const [id, q] of Object.entries(this.f.tasks)) if (q.s === 'on' && !TASK[id].goal.deliver && !TASK[id].goal.visit) { const [a, b] = this.progress(TASK[id].goal, q.n); if (a >= b) this.finishTask(TASK[id]) } }
 
   // -- the guide: turns any goal into the very next thing to do, and where -------------------------------------------------------
@@ -363,15 +376,16 @@ export class Game {
     if (g.item) return this.needItem(g.item, g.n, 0); if (g.hearth) return this.make('hearth' + g.hearth, 1, 0); if (g.oath) return this.make('oath' + g.oath, 1, 0)
     if (g.dawn) return this.make({ melee: 'sword8', ranging: 'bow8', magic: 'staff8' }[this.p.style], 1, 0)
     if (g.kill) return this.provisions(g.kill) ?? this.hunt(g.kill, g.style); if (g.rob) return this.pickFrom(g.rob, 0); if (g.talk) return this.visit(g.talk, `Talk to ${NPCS[g.talk].name}`)
-    if (g.tasks) { const mine = TASKS.filter((t) => t.zone === g.tasks && this.f.tasks[t.id]?.s !== 'done'), on = mine.filter((t) => this.f.tasks[t.id]?.s === 'on'); if (!on.length || on.length < b - a) return this.board(g.tasks); return this.taskNext(on[0]) }
+    if (g.tasks) { const mine = TASKS.filter((t) => t.zone === g.tasks && this.f.tasks[t.id]?.s !== 'done'), on = mine.filter((t) => this.f.tasks[t.id]?.s === 'on'); if (on.length < b - a) return this.asker(g.tasks); return this.taskNext(on[0]) }
     if (g.gate) { const q = this.needItem('key' + g.gate, 1, 0); return q ?? { do: 'gate', id: g.gate, ...this.pt(W.GATES[g.gate]), text: `Open the way to ${ZONES[g.gate + 1].name}` } }
     if (g.crown) return { do: 'crown', ...this.pt(W.towns[1].slots.hearth), text: 'Carry the Hollow Crown to the hearth of Thistlewick' }
   }
-  board(z) { return { do: 'station', id: `${z}:board`, ...this.pt(W.towns[z].slots.board), text: `Take fliers from the board in ${ZONES[z].town}` } }
+  /** The nearest person in a town with a quest you have not taken. */
+  asker(z) { const l = this.offers(z).map((t) => W.npcs.find((n) => n.id === t.npc)).sort((a, b) => dist(a, this.p) - dist(b, this.p)); return this.visit(l[0].id, `Ask ${NPCS[l[0].id].name} about a quest`) }
   pt(o) { return { x: o.x, z: o.z } }
   visit(id, text) { return { do: 'talk', id, ...this.pt(W.npcs.find((n) => n.id === id)), text } }
   taskNext(t) {
-    const q = this.f.tasks[t.id], g = t.goal; if (q?.s === 'done') return null; if (!q) return this.board(t.zone)
+    const q = this.f.tasks[t.id], g = t.goal; if (q?.s === 'done') return null; if (!q) return this.visit(t.npc, `Ask ${NPCS[t.npc].name} about a quest`)
     if (g.deliver) return this.needItem(g.deliver, g.n, 0) ?? this.visit(t.npc, `Bring ${g.n} ${nameOf(g.deliver)} to ${NPCS[t.npc].name}`)
     if (g.kill) return this.hunt(g.kill); if (g.gather || g.rob) return this.needing(this.pickFrom(g.gather ?? g.rob, 0), { task: t.id, n: g.n }); if (g.visit) return this.visit(g.visit, `Find ${NPCS[g.visit].name} in ${ZONES[NPCS[g.visit].zone].town}`)
     const near = (l) => l.sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]
@@ -403,7 +417,7 @@ export class Game {
     const d = NODES[type], g = GATHER[d.kind]
     if (this.lv(d.skill) < d.level) return this.train(d.skill, d.level, depth + 1)
     if (g.tool && this.tier(g.tool) < d.tier) { const T = [d.tier, d.tier + 1].find((t) => RECIPES[g.tool + t]); return this.make(g.tool + T, 1, depth + 1) }
-    const n = this.nearest(type) ?? this.byType[type].reduce((a, b) => (a.back < b.back ? a : b)); return { do: 'gather', id: n.id, type, skill: d.skill, ...this.pt(n), text: item === 'gold' ? 'Earn gold: sell goods, fill orders on a board, or pick pockets' : `${g.verb} ${d.kind === 'folk' ? 'a ' : ''}${d.name.toLowerCase()}${item && nameOf(item) !== d.name ? ` for ${nameOf(item).toLowerCase()}` : ''}` }
+    const n = this.nearest(type) ?? this.byType[type].reduce((a, b) => (a.back < b.back ? a : b)); return { do: 'gather', id: n.id, type, skill: d.skill, ...this.pt(n), text: item === 'gold' ? 'Earn gold: sell goods, do quests, or pick pockets' : `${g.verb} ${d.kind === 'folk' ? 'a ' : ''}${d.name.toLowerCase()}${item && nameOf(item) !== d.name ? ` for ${nameOf(item).toLowerCase()}` : ''}` }
   }
   /** Notes on a gathering job what it is for, so you can stop when you have it. The innermost reason wins. */
   needing(q, need) { return q?.do === 'gather' && !q.need ? { ...q, need } : q }
@@ -449,6 +463,6 @@ export class Game {
   }
 
   // -- saving -------------------------------------------------------------------------------------------------------------------
-  save() { let r = '', i = 0; const s = this.seen; while (i < s.length) { const v = s[i] >> 4; let n = 1; while (i + n < s.length && s[i + n] >> 4 === v && n < 4095) n++; r += v.toString(16) + n.toString(36) + ' '; i += n } return { v: 1, seed: (this.rnd() * 1e6) | 0, time: this.time, p: { ...this.p, moving: false }, f: this.f, track: this.track, seen: r } }
-  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); this.track = s.track; let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
+  save() { let r = '', i = 0; const s = this.seen; while (i < s.length) { const v = s[i] >> 4; let n = 1; while (i + n < s.length && s[i + n] >> 4 === v && n < 4095) n++; r += v.toString(16) + n.toString(36) + ' '; i += n } return { v: 1, seed: (this.rnd() * 1e6) | 0, time: this.time, p: { ...this.p, moving: false }, f: this.f, track: this.track, pins: this.pins, seen: r } }
+  load(s) { this.time = s.time; Object.assign(this.p, structuredClone(s.p)); Object.assign(this.f, structuredClone(s.f)); delete this.f.orders; this.track = s.track; this.pins = s.pins ?? [...Object.keys(this.f.tasks).filter((id) => this.f.tasks[id].s === 'on').map((id) => ({ kind: 'task', id })), ...(['skill', 'recipe'].includes(s.track.kind) ? [s.track] : [])].slice(-PINS); let i = 0; for (const w of s.seen.split(' ')) if (w) { const v = parseInt(w[0], 16) * 17, n = parseInt(w.slice(1), 36); this.seen.fill(v, i, i + n); i += n } }
 }

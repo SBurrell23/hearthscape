@@ -7,8 +7,8 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 - Seven lands, each with its own town, folk, creatures, music and boss
 - Sixteen skills. Click one to see everything it can make, now and later
 - Swords, bows and staves. Every enemy fears one and shrugs off another
-- An 81-step story of four to five hours, plus 42 fliers from the town boards
-- Traders, standing orders, inns, and pockets worth picking
+- An 81-step story of four to five hours, plus 42 quests from the people you meet
+- Traders, inns, strongboxes with locks to pick, and pockets worth picking
 - Portals between every hearth you light
 
 ## Controls
@@ -17,7 +17,8 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 |---|---|
 | Click / hold | Walk, gather, fight, talk / follow the pointer |
 | W A S D | Walk |
-| Q E, wheel | Turn the camera, zoom |
+| Wheel | Zoom |
+| Space | Pick a strongbox lock |
 | 1 2 3 | Sword, bow, staff |
 | F / R | Eat / recall to your hearth |
 | L M I G K | Quest log, map, pack, gear, skills |

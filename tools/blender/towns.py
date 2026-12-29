@@ -133,6 +133,27 @@ class Ash(Style):  # what is left, held together with canvas
 STYLES = {1: Vale, 2: Elf, 3: Mud, 4: Deep, 5: Sand, 6: North, 7: Ash}
 
 
+def bank(z, p):
+    """A banded chest on a stone step, lid thrown back on a heap of gold."""
+    S, WD = p['stone'], p['wood'] if z != 2 else '#a88a6a'; iron = '#5a5e6c' if z != 7 else '#8a8e9a'; gold = '#e8b83a'; m = Mesh(z)
+    m.box((0, .02, .05), (1.72, 1.16, .1), S, .96, jit=.1); m.box((0, .02, .13), (1.5, .96, .07), shade(S, 1.12), .97, jit=.1)
+    for i in range(4): m.box((0, 0, .235 + i * .125), (1.22 + i * .012, .7 + i * .012, .118), shade(WD, (.82, 1.02, .9, 1.08)[i]), jit=.07)
+    m.mat = METAL; [m.box((x, 0, .425), (.11, .79, .52), iron) for x in (-.42, .42)]; m.box((0, 0, .69), (1.34, .82, .06), iron); m.box((0, 0, .195), (1.32, .8, .05), iron)
+    [m.box((e * .6, f * .35, .43), (.1, .1, .5), gold) for e in (-1, 1) for f in (-1, 1)]; [m.orb((x, -.405, zz), .022, gold) for x in (-.42, .42) for zz in (.28, .43, .58)]
+    m.box((0, -.4, .55), (.3, .05, .3), gold); m.mat = VCOL; m.box((0, -.43, .57), (.055, .02, .06), '#1a100a'); m.box((0, -.43, .51), (.03, .02, .09), '#1a100a'); m.mat = METAL
+    [m.limb([(e * .64, -.14, .5), (e * .74, -.12, .42), (e * .76, 0, .38), (e * .74, .12, .42), (e * .64, .14, .5)], .026, 5, gold) for e in (-1, 1)]
+    # what is inside
+    m.blob((0, 0, .68), (.54, .3, .2), '#b87a1e', '#ffdc6a', sub=2, wob=.12)
+    for i in range(16): a, r = i * 2.4, .1 + .026 * i; x, y = math.cos(a) * r, math.sin(a) * r * .52; m.at(x, y, .87 - r * r * .62, rx=.5 * math.sin(i * 1.7), ry=.5 * math.cos(i * 2.9)); m.tube((0, 0, 0), (0, 0, .022), .062, .062, 9, '#ffd65a' if i % 3 else '#f0b030')
+    m.at(); m.mat = GEM; [m.blob(c, .06, shade(k, .7), k, sub=1, wob=0) for c, k in (((-.27, -.1, .84), '#e0405a'), ((.25, -.14, .82), '#4ab0f0'), ((.08, .1, .89), '#6ad070'))]; m.mat = METAL
+    for x, y in ((.62, -.5), (.72, -.4), (-.66, -.47)): m.tube((x, y, .1), (x, y, .125), .06, .06, 9, '#ffd65a')
+    # the lid, hinged at the back
+    arch = lambda r, h: [(-.37 + math.cos(t * math.pi / 8) * r, math.sin(t * math.pi / 8) * h) for t in range(9)]; L = lambda x0, x1, r, h, c: m.extrude([(x0, y, zz) for y, zz in arch(r, h)], (x1 - x0, 0, 0), c)
+    m.at(0, .37, .73, rx=-1.12); m.mat = VCOL; L(-.6, .6, .36, .29, shade(WD, 1.0)); [m.box((0, -.37 + math.cos(t) * .352, math.sin(t) * .283), (1.21, .03, .03), shade(WD, .72)) for t in (.62, 1.2, 1.94, 2.52)]
+    m.mat = METAL; [L(x - .055, x + .055, .4, .33, iron) for x in (-.42, .42)]; [L(x - .035, x + .035, .39, .32, gold) for x in (-.6, .6)]; m.box((0, -.74, .03), (1.26, .05, .08), iron); m.box((0, -.77, .0), (.16, .05, .16), gold); m.mat = VCOL; m.box((0, -.37, -.008), (1.08, .6, .02), '#6a2434'); m.at()
+    m.build(f'st_bank{z}', ao=.5)
+
+
 def works(z):
     """The places you work at, dressed for each town."""
     p = PAL[z]; st = STYLES[z](z); S, B, A, G, WD = p['stone'], p['beam'], p['acc'], p['glow'], p['wood']; B2 = shade(B, 1.3) if z != 2 else '#c8a86a'
@@ -141,10 +162,7 @@ def works(z):
     m = Mesh(z); m.box((0, 0, .58), (1.4, .7, .1), WD, jit=.1); [m.box((e * .58, f * .26, .27), (.1, .1, .54), B2) for e in (-1, 1) for f in (-1, 1)]; m.box((0, .34, .9), (1.4, .05, .55), shade(WD, .8)); m.mat = METAL; m.box((-.42, -.05, .67), (.08, .3, .05), '#8a8e9a'); m.extrude([(.15, .3, .8), (.55, .3, .85), (.55, .3, 1.0), (.15, .3, .92)], (0, .02, 0), '#b8bcc8'); m.mat = VCOL; m.tube((.2, -.15, .67), (.5, .05, .67), .04, .04, 6, A); m.box((-.1, .05, .66), (.24, .3, .05), '#f0e2c0'); m.limb([(-.5, .3, .8), (-.35, .28, .98), (-.5, .3, 1.14)], .015, 4, '#6a3a1a'); m.build(f'st_bench{z}', ao=.5)
     m = Mesh(z); m.loft([(0, 0, 0, .55, .55), (0, 0, .14, .5, .5), (0, 0, .16, .26, .26), (0, 0, .6, .22, .22), (0, 0, .66, .46, .46), (0, 0, .78, .5, .5)], 8, S, jit=.1); m.mat = LUME; m.tube((0, 0, .78), (0, 0, .8), .34, .34, 8, mix(G, '#8a7af0', .45)); m.mat = VCOL; [m.box((polar(i * .785, .5, .4)), (.07, .07, .8), shade(S, 1.15)) for i in (1, 3, 5, 7)]; m.orb((0, 0, 1.12), .13, mix(G, '#8a7af0', .3), 2); m.mat = LUME; [m.box((.23 * math.cos(a), .23 * math.sin(a), .38), (.05, .05, .2), mix(G, '#8a7af0', .3)) for a in (-1.57, -.5, -2.6)]; m.mat = VCOL; m.build(f'st_altar{z}', ao=.5)
     m = Mesh(z); m.box((0, 0, .42), (1.1, .6, .08), WD, jit=.1); [m.box((e * .45, f * .2, .2), (.08, .08, .4), B2) for e in (-1, 1) for f in (-1, 1)]; m.mat = METAL; m.loft([(-.25, 0, .5, .16, .16), (-.25, 0, .66, .24, .24), (-.25, 0, .84, .12, .12), (-.25, 0, .98, .1, .1)], 10, '#d08a4a'); m.limb([(-.25, 0, .96), (-.1, 0, 1.12), (.12, 0, 1.0), (.2, 0, .75)], [.06, .05, .035, .025], 6, '#d08a4a'); m.mat = GEM; m.blob((.24, 0, .58), (.13, .13, .13), '#3a9a4a', '#a8f06a', sub=2, wob=0); m.loft([(.44, .1, .46, .06, .06), (.44, .1, .66, .05, .05)], 7, '#d85a8a'); m.mat = VCOL; m.orb((-.25, 0, .47), .08, '#ff9a3a'); m.build(f'st_still{z}', ao=.5)
-    m = Mesh(z); m.box((0, 0, .28), (.95, .62, .5), WD, jit=.08); m.at(0, .03, .53); m.limb([(-.48, 0, 0), (.48, 0, 0)], .3, 10, shade(WD, 1.12)); m.at(); m.mat = METAL; [m.box((x, -.02, .4), (.08, .68, .84), A if z != 7 else '#8a8e9a') for x in (-.36, .36)]; m.box((0, -.33, .48), (.2, .06, .22), '#e8c04a'); m.mat = VCOL; m.box((0, 0, .02), (1.15, .8, .08), S); [m.blob((.6 + .1 * i, -.3 + .1 * i, .06), (.07, .07, .03), '#c8902a', '#ffd86a', sub=1, wob=0) for i in (-1, 0, 1)]; m.build(f'st_bank{z}', ao=.5)
-    m = Mesh(z); [st.post(m, e * .72, 0, 1.65, .06) for e in (-1, 1)]; m.box((0, 0, 1.0), (1.4, .1, .95), WD, jit=.1); m.box((0, .02, 1.6), (1.75, .5, .08), mix(*p['roof'], .5)); m.box((0, .02, 1.68), (1.5, .3, .08), p['roof'][1])
-    for i, (x, zz, c) in enumerate(((-.45, 1.2, '#fff4d8'), (.02, 1.16, '#f4dca8'), (.46, 1.22, '#fff4d8'), (-.4, .8, '#f0d0b0'), (.1, .76, '#fff4d8'), (.5, .8, '#e8e0c8'))): m.at(x, -.065, zz, ry=.12 * math.sin(i * 2.3)); m.box((0, 0, 0), (.32, .02, .34), c); [m.box((-.01, -.013, .07 - k * .06), (.2, .005, .015), '#6a5a48') for k in range(3)]; m.mat = METAL; m.blob((0, -.02, .15), .025, A, A, sub=1, wob=0); m.mat = VCOL; m.at()
-    m.build(f'st_board{z}', ao=.5)
+    bank(z, p)
     for lit in (0, 1):
         m = Mesh(z); m.loft([(0, 0, 0, 1.25, 1.25), (0, 0, .16, 1.2, 1.2), (0, 0, .17, 1.0, 1.0), (0, 0, .4, .92, .92), (0, 0, .42, .72, .72), (0, 0, .3, .62, .62)], 10, S, jit=.12); [m.box(polar(i * .628 + .314, .96, .42), (.24, .24, .2), shade(S, .85 + .1 * (i % 3)), .85) for i in range(10)]
         [m.limb([polar(a, .5, .32), polar(a + .3, .06, .75)], [.09, .07], 6, '#5a4030') for a in (0, 1.05, 2.1, 3.15, 4.2, 5.25)]
@@ -157,8 +175,10 @@ def works(z):
         for i in range(n + 1):
             a = -.5 + i * (math.pi + 1.0) / n; m.at(math.cos(a) * .85, 0, 1.15 + math.sin(a) * 1.0, ry=-a); m.box((0, 0, 0), (.24, .3, .27), shade(S if z not in (2, 6) else ('#f0ece6' if z == 2 else WD), .85 + .12 * (i % 3)), .92); m.at()
         m.mat = METAL; m.limb([(math.cos(-.5 + i * (math.pi + 1.0) / n) * .98, 0, 1.15 + math.sin(-.5 + i * (math.pi + 1.0) / n) * 1.13) for i in range(n + 1)], .035, 4, A); m.mat = VCOL; m.orb((0, -.05, 2.32), .1, G if lit else shade(S, .7))
-        if lit:
-            m.mat = LUME; pts = [(math.cos(i * .524) * .7, .02, 1.12 + math.sin(i * .524) * .85) for i in range(12)]; m.extrude(pts, (0, .03, 0), mix(G, '#6a8af8', .55)); [m.limb([(math.cos(t) * r, -.03, 1.12 + math.sin(t) * r * 1.2) for t in [q + i * .4 for i in range(6)]], [.02, .035, .04, .035, .02, .004], 4, mix(G, '#ffffff', .5)) for r, q in ((.5, 0), (.5, 3.14), (.27, 1.5), (.27, 4.6))]; m.mat = VCOL
+        for i in range(1, n, 2): # a rune cut in every other stone; they wake with the hearth (the light in the ring itself is drawn by the game)
+            a = -.5 + i * (math.pi + 1.0) / n
+            for f in (-1, 1): m.at(math.cos(a) * .85, f * .152, 1.15 + math.sin(a) * 1.0, ry=-a); m.mat = LUME if lit else VCOL; c = mix(G, '#8ab8ff', .55) if lit else shade(S, .55); m.box((0, 0, 0), (.03, .02, .16), c); m.box((.03, 0, .035 if i % 4 == 1 else -.035), (.075, .02, .028), c); m.at()
+        m.mat = VCOL
         m.build(f'st_portal{z}{"o" if lit else ""}', ao=.5)
 
 

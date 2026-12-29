@@ -19,8 +19,7 @@ export default async (p, shot, [ch = '1', speed = '10', secs = '150']) => {
     if (s.dodge) { if (s.modal) await click('[data-a="close"]'); await p.mouse.click(...s.dodge); await zz(60); continue }
     if (s.sty) { await p.keyboard.press(s.sty); await zz(60) }
     if (s.hp < 0.5 && s.food) await p.keyboard.press('f')
-    if (s.modal === 'board') { if (await click('.flier button[data-a^="accept"]:not([disabled])')) continue }
-    if (s.modal === 'talk') { const z = s.n?.id?.[1]; if (await click('button[data-a^="turnin"]:not([disabled])')) continue; if (await click('button[data-a^="accept"]')) continue; await click('[data-a="close"]'); if (s.n?.do === 'talk') await zz(300); continue }
+    if (s.modal === 'talk') { const z = s.n?.id?.[1]; if (await click('button[data-a^="turnin"]:not([disabled])')) continue; if (await click('button[data-a^="accept"]')) continue; if (await p.evaluate(() => __hearth.ui.modal?.tab !== 'quests') && (await click('[data-a="part:quests"] i'))) continue; await click('[data-a="close"]'); if (s.n?.do === 'talk') await zz(300); continue }
     if (s.busy && s.act !== undefined && !s.wrong) { await zz(50); continue }
     if (s.free < 3 && s.camp) { if (await click('#body [data-a="storeall"]')) continue; await p.keyboard.press('i'); await zz(100); continue }
     if (s.n?.do === 'craft' && !s.via && (s.n.here || s.d < 3.2 || (s.n.build && s.d < 5))) { if (s.act === 'craft') { await zz(60); continue } if (!s.modal) { await click('#quest [data-a^="see:"]'); await zz(150) } const q = s.n.times > 1; if ((q && (await click('.info button[data-a$=":max"]:not([disabled])'))) || (await click('.info button.go'))) { await zz(150); continue } await click('[data-a="close"]'); if (s.at && !s.n.here) await p.mouse.click(...s.at); await zz(150); continue }

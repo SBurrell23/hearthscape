@@ -122,39 +122,53 @@ function carve() {
   for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) { const h = height(i + 0.5, j + 0.5); if (h < WATER + 0.12 || ridge(i + 0.5, j + 0.5) > 0.35) BLOCK[j * SIZE + i] = 1 }
 }
 const blockDisc = (x, z, r) => { for (let j = Math.floor(z - r); j <= z + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) if (Math.hypot(i + 0.5 - x, j + 0.5 - z) <= r && i >= 0 && j >= 0 && i < SIZE && j < SIZE) BLOCK[j * SIZE + i] = 1 }
+/** Widest footprint of each kind of building, and its height in each land. */
+const BULK = { hall: [5.6, 4, [0, 4.6, 5.1, 4.4, 3.4, 3.9, 4.4, 4.3]], smithy: [4.6, 3.8, [0, 3.3, 3.8, 3.4, 3.3, 3.2, 4.1, 3.3]], inn: [5.4, 4.4, [0, 4.4, 5.7, 5.1, 4.4, 4.6, 5.1, 4.3]], lodge: [5, 3.8, [0, 3.3, 4.9, 4, 3, 3.5, 4.1, 2.8]], tower: [2.8, 2.8, [0, 5.1, 6.4, 5.6, 4.4, 5.1, 5.3, 4.6]], shop: [4.2, 2.4, [0, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4]], home: [4.1, 3.7, [0, 3.3, 4.5, 3.9, 3, 3.4, 4, 2.8]], camp: [3.6, 3, [0, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6]] }
+export const bulks = []
+const bulk = (kind, zone, x, z, rot) => ({ x, z, fx: Math.sin(rot), fz: Math.cos(rot), w: BULK[kind][0] / 2, d: BULK[kind][1] / 2, h: BULK[kind][2][zone] * 0.92 })
+/** The camera always looks from the south-east, so whatever stands behind a building from there cannot be seen. */
+const PITCH = Math.tan(0.64), covers = (b, x, z, y = 0.45) => { const X = x - b.x, Z = z - b.z; if (Math.hypot(X, Z) > 11) return false; for (let t = 0; y + t * PITCH < b.h; t += 0.25) { const px = X + t * 0.7071, pz = Z + t * 0.7071; if (Math.abs(px * b.fx + pz * b.fz) < b.d && Math.abs(px * b.fz - pz * b.fx) < b.w) return true } return false }
+export const hidden = (x, z) => bulks.some((b) => covers(b, x, z))
 const TOWNSCAPE = ['hall', 'smithy', 'inn', 'lodge', 'tower', 'shop', 'home', 'home', 'home']
 /** Stand buildings round the square wherever the roads leave room, doors facing in, each with its keeper and its work outside. */
-function settle(zn, r, used, key) {
-  const c = SITES[zn].town, cx = c.x + 0.5, cz = c.z + 0.5, placed = [], slots = { hearth: { x: cx, z: cz } }
+function settle(zn, used, key) { for (let s = 0; s < 200; s++) { const n = npcs.length, l = landmarks.length, b = bulks.length; try { return lay(zn, mulberry32(zn * 1000 + s), used, key) } catch (e) { if (s === 199) throw e; npcs.length = n; landmarks.length = l; bulks.length = b } } }
+function lay(zn, r, used, key) {
+  const c = SITES[zn].town, cx = c.x + 0.5, cz = c.z + 0.5, placed = [], slots = { hearth: { x: cx, z: cz } }, seen = [slots.hearth]
   const T = (towns[zn] = { zone: zn, x: cx, z: cz, slots, houses: placed })
   const free = (x, z, R) => { for (let j = -R; j <= R; j += 0.8) for (let i = -R; i <= R; i += 0.8) if (Math.hypot(i, j) <= R && (roadDist(x + i, z + j) < 0.9 || height(x + i, z + j) < WATER + 0.3 || ridge(x + i, z + j) > 0.1)) return false; return true }
+  /** Who stands where outside each building: [what, sideways, forwards]. */
+  const STAND = { hall: [['n', 0, 3.5]], smithy: [['forge', -1.6, 3.4], ['s', 1.4, 3.4]], inn: [['range', -1.6, 3.4], ['i', 1.4, 3.4]], lodge: [['bench', -1.6, 3.4], ['r', 1.4, 3.4]], tower: [['altar', -2.4, 2.9], ['still', 2.4, 2.9], ['a', 0, 3.9]], shop: [['g', 0, 3.1]], home: [] }
   for (const [n, b] of TOWNSCAPE.entries()) {
     const R = 2.7, front = b === 'home' ? 1 : 3.4; let got = null
     for (let t = 0; t < 4000 && !got; t++) {
-      const a = r() * 6.283, d = (b === 'home' ? 12.5 : 9.3) + r() * (2 + t * 0.0016), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, fx = -Math.cos(a), fz = -Math.sin(a)
+      const a = r() * 6.283, d = (b === 'home' ? 12.5 : 9.3) + r() * (2 + t * 0.0016), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d
       if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 7.1 - t * 0.0003 || Math.hypot(p.x + p.fx * p.front - x, p.z + p.fz * p.front - z) < 4.2)) continue
       if (!free(x, z, R)) continue
-      if (b !== 'home' && placed.some((p) => Math.hypot(p.x - x - fx * front, p.z - z - fz * front) < 4.2)) continue
-      got = { model: b === 'home' ? `home${zn}${'ab'[n % 2]}` : b + zn, x, z, fx, fz, front, rot: Math.atan2(fx, fz) }
+      // the door faces the square, or as near to it as leaves everyone in plain view
+      for (const o of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+        const rot = Math.atan2(-Math.cos(a), -Math.sin(a)) + o, fx = Math.sin(rot), fz = Math.cos(rot), B = bulk(b, zn, x, z, rot), at = STAND[b].map(([id, side, out]) => ({ id, x: x + fx * out - fz * side, z: z + fz * out + fx * side }))
+        if (b !== 'home' && placed.some((p) => Math.hypot(p.x - x - fx * front, p.z - z - fz * front) < 4.2)) continue
+        if (at.some((p) => covers(B, p.x, p.z) || hidden(p.x, p.z) || height(p.x, p.z) < WATER + 0.3 || Math.hypot(p.x - cx, p.z - cz) < 3.4 || seen.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2)) || seen.some((p) => covers(B, p.x, p.z))) continue
+        got = { model: b === 'home' ? `home${zn}${'ab'[n % 2]}` : b + zn, x, z, fx, fz, front, rot, B, at }; break
+      }
     }
-    if (!got) throw new Error(`no room for the ${b} in zone ${zn}`); placed.push(got); blockDisc(got.x, got.z, 2.5)
+    if (!got) throw new Error(`no room for the ${b} in zone ${zn}`); placed.push(got); bulks.push(got.B)
     landmarks.push({ id: `${got.model}_${n}`, model: got.model, x: got.x, z: got.z, rot: got.rot, hut: true, big: true })
-    if (b === 'home') continue
-    const spot = (side, out = front) => ({ x: got.x + got.fx * out - got.fz * side, z: got.z + got.fz * out + got.fx * side })
-    const who = (id, side, out) => { const p = spot(side, out); npcs.push({ id: id + zn, zone: zn, x: p.x, z: p.z, dir: got.rot }) }
-    if (b === 'hall') who('n', 0, 3.5); if (b === 'smithy') { slots.forge = spot(-1.6); who('s', 1.4) } if (b === 'inn') { slots.range = spot(-1.6); who('i', 1.4) } if (b === 'lodge') { slots.bench = spot(-1.6); who('r', 1.4) }
-    if (b === 'tower') { slots.altar = spot(-2.4, 2.9); slots.still = spot(2.4, 2.9); who('a', 0, 3.9) } if (b === 'shop') who('g', 0, 3.1)
+    for (const p of got.at) { seen.push(p); if (p.id.length === 1) npcs.push({ id: p.id + zn, zone: zn, x: p.x, z: p.z, dir: got.rot }); else slots[p.id] = { x: p.x, z: p.z, rot: got.rot } }
   }
-  // the square itself: portal, bank, board and a resident, kept off the roads
+  // the square itself: portal, bank and a resident, kept off the roads and in plain view
   const busy = [...Object.values(slots), ...npcs.filter((n) => n.zone === zn)]
-  for (const [id, lo, hi, gap] of [['portal', 5, 6.5, 3.4], ['board', 3.4, 5, 2.6], ['bank', 3.6, 6, 2.6], ['q', 4.5, 8, 2.4]]) {
-    let got = null; for (let t = 0; t < 3000 && !got; t++) { const a = r() * 6.283, d = lo + r() * (hi - lo + t * 0.002), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (busy.every((b) => Math.hypot(b.x - x, b.z - z) > gap) && placed.every((p) => Math.hypot(p.x - x, p.z - z) > 4.2) && !(t < 2000 && Object.values(SITES[zn]).some((s) => { const L = Math.hypot(s.x - cx, s.z - cz); return L < 60 && Math.abs((x - cx) * (s.z - cz) - (z - cz) * (s.x - cx)) / L < 1 && (x - cx) * (s.x - cx) + (z - cz) * (s.z - cz) > 0 && roadDist(cx + ((s.x - cx) / L) * 9, cz + ((s.z - cz) / L) * 9) < 1 }))) got = { x, z } }
+  for (const [id, lo, hi, gap] of [['portal', 5, 6.5, 3.4], ['bank', 3.8, 6, 2.8], ['q', 4.5, 8, 2.4]]) {
+    let got = null; for (let t = 0; t < 3000 && !got; t++) { const a = r() * 6.283, d = lo + r() * (hi - lo + t * 0.002), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > gap) && placed.every((p) => Math.hypot(p.x - x, p.z - z) > 4.2) && !(t < 2000 && Object.values(SITES[zn]).some((s) => { const L = Math.hypot(s.x - cx, s.z - cz); return L < 60 && Math.abs((x - cx) * (s.z - cz) - (z - cz) * (s.x - cx)) / L < 1 && (x - cx) * (s.x - cx) + (z - cz) * (s.z - cz) > 0 && roadDist(cx + ((s.x - cx) / L) * 9, cz + ((s.z - cz) / L) * 9) < 1 }))) got = { x, z } }
     if (!got) throw new Error(`no room for the ${id} in zone ${zn}`); busy.push(got); if (id === 'q') npcs.push({ id: 'q' + zn, zone: zn, ...got, dir: Math.atan2(cx - got.x, cz - got.z) }); else slots[id] = got
   }
-  for (const [k, p] of Object.entries(slots)) { p.rot = k === 'hearth' ? 0 : ['portal', 'board', 'bank'].includes(k) ? Math.atan2(cx - p.x, cz - p.z) : Math.atan2(cx - p.x, cz - p.z); if (k !== 'portal') blockDisc(p.x, p.z, k === 'hearth' ? 1.1 : 0.75) }
+  for (const p of placed) blockDisc(p.x, p.z, 2.5)
+  // portal and bank turn towards the square, but never so far that you see them edge on
+  const CAM = Math.PI / 4, face = (p) => { const a = Math.atan2(cx - p.x, cz - p.z) - CAM; return CAM + Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(a), Math.cos(a)))) }
+  for (const [k, p] of Object.entries(slots)) { p.rot ??= k === 'hearth' ? 0 : face(p); if (k !== 'portal') blockDisc(p.x, p.z, k === 'hearth' ? 1.1 : 0.75) }
   for (const p of placed) { const L = Math.hypot(p.x - cx, p.z - cz); for (let d = 3; d < L - 2.6; d += 0.4) stamp(ROAD, p.x + (cx - p.x) * (1 - d / L), p.z + (cz - p.z) * (1 - d / L), 1.6, 0.5) }
   for (let j = -TOWN_R; j <= TOWN_R; j++) for (let i = -TOWN_R; i <= TOWN_R; i++) if (Math.hypot(i, j) < TOWN_R - 2.5) used.add(key(c.x + i, c.z + j))
-  for (let i = 0, t = 0; i < 7 && t < 900; t++) { const a = r() * 6.283, d = 3 + r() * 9, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!isBlocked(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > 1.6)) { walkers.push({ id: `w${zn}_${i}`, zone: zn, model: `v${zn}_${'abcd'[i % 4]}`, x, z }); i++ } }
+  for (let i = 0, t = 0; i < 7 && t < 900; t++) { const a = r() * 6.283, d = 3 + r() * 9, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!isBlocked(x, z) && !hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > 1.6)) { walkers.push({ id: `w${zn}_${i}`, zone: zn, model: `v${zn}_${'abcd'[i % 4]}`, x, z }); i++ } }
   // fences, barrels, lamps and carts in the gaps
   for (let i = 0, t = 0; i < 16 && t < 3000; t++) { const a = r() * 6.283, d = 5 + r() * 11.5, x = Math.floor(cx + Math.cos(a) * d) + 0.5, z = Math.floor(cz + Math.sin(a) * d) + 0.5; if (isBlocked(x, z) || roadDist(x, z) < 1.7 || busy.some((b) => Math.hypot(b.x - x, b.z - z) < 1.9) || placed.some((p) => Math.hypot(p.x - x, p.z - z) < 3.3) || (props.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2))) continue; const p = { m: `u${zn}_${1 + (i % 6)}`, x, z }; props.push(p); put(p.m, x, z, 1, Math.atan2(cx - x, cz - z)); BLOCK[key(x, z)] = 1; i++ }
 }
@@ -162,7 +176,7 @@ const props = [], put = (m, x, z, s, rot) => { if (!decor.has(m)) decor.set(m, [
 function populate() {
   const r = mulberry32(4242), used = new Set(), key = (x, z) => (z | 0) * SIZE + (x | 0), hold = (x, z, R, p = 1) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (p === 1 || r() < p) used.add(key(x + i, z + j)) }
   const COUNT = { wood: 9, ore: 7, gem: 6, flint: 8, fib: 9, crop: 8, herb: 8, crit: 5, ess: 5, fish: 5, folk: 5, stall: 3 }, SOLID = { wood: 1, ore: 1, gem: 1, ess: 1, flint: 1, stall: 1 }
-  for (let zn = 1; zn < 8; zn++) settle(zn, r, used, key)
+  for (let zn = 1; zn < 8; zn++) settle(zn, used, key)
   // the campsite where it begins
   blockDisc(CAMP0.x, CAMP0.z, 0.7); hold(CAMP0.x, CAMP0.z, 5)
   for (const [m, x, z, rot, R] of [['camp_tent', -3.5, -2.5, 0.9, 1.4], ['camp_log', 2.4, -1, -1.2, 0.6], ['camp_pack', -2.6, 1.6, 0.5, 0.5], ['camp_cart', 4.5, -5, 0.5, 1.3]]) { landmarks.push({ id: m, model: m, x: CAMP0.x + x, z: CAMP0.z + z, rot, hut: true }); blockDisc(CAMP0.x + x, CAMP0.z + z, R); hold(CAMP0.x + x, CAMP0.z + z, 2) }
@@ -178,7 +192,7 @@ function populate() {
     for (let i = 0, t = 0; i < n && t < 1200; t++) {
       const a = r() * 6.283, R = 1.5 + r() * (spread + t * 0.006), x = Math.floor(p.x + Math.cos(a) * R) + 0.5, z = Math.floor(p.z + Math.sin(a) * R) + 0.5
       if (kind === 'fish') { if (height(x, z) > WATER - 0.1 || height(x, z) < -1.35 || Math.hypot(x - p.x, z - p.z) > 9) continue; if (nodes.some((n) => Math.hypot(n.x - x, n.z - z) < 2.5)) continue; let shore = false; for (const [dx, dz] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) shore ||= !isBlocked(x + dx, z + dz); if (!shore) continue } else {
-        if (isBlocked(x, z) || used.has(key(x, z)) || roadDist(x, z) < (kind === 'folk' ? 0.8 : 1.3) || nodes.some((n) => Math.hypot(n.x - x, n.z - z) < (kind === 'folk' || kind === 'stall' ? 2.6 : 1.9))) continue
+        if (isBlocked(x, z) || used.has(key(x, z)) || ((kind === 'folk' || kind === 'stall') && hidden(x, z)) || roadDist(x, z) < (kind === 'folk' ? 0.8 : 1.3) || nodes.some((n) => Math.hypot(n.x - x, n.z - z) < (kind === 'folk' || kind === 'stall' ? 2.6 : 1.9))) continue
       }
       const type = kind === 'flint' ? kind : kind + zn; nodes.push({ id: `${type}_${k}_${i}`, type, x, z, rot: r() * 6.28, scale: kind === 'folk' || kind === 'stall' ? 1 : 0.92 + r() * 0.2 }); used.add(key(x, z)); if (SOLID[kind]) BLOCK[key(x, z)] = 1; i++
     }
@@ -190,7 +204,7 @@ function populate() {
     if (k === 'post') { camp('post' + zn, p.x + 0.5, p.z - 3.5); fill('stall', zn, k, p, 3, 4); fill('folk', zn, k, p, 5, 5); continue }
     if (COUNT[kind]) fill(kind, zn, k, p, COUNT[kind])
   }
-  function camp(m, x, z) { landmarks.push({ id: `${m}_${x}`, model: m, x, z, rot: 0, hut: true }); blockDisc(x, z, 1.7); hold(x, z, 2) }
+  function camp(m, x, z) { landmarks.push({ id: `${m}_${x}`, model: m, x, z, rot: 0, hut: true }); bulks.push(bulk('camp', 1, x, z, 0)); blockDisc(x, z, 1.7); hold(x, z, 2) }
   scatter(r, used, key)
 }
 function scatter(r, used, key) {
@@ -239,6 +253,13 @@ export function findPath(x, z, tx, tz, reach = 0, limit = 262144) {
 export function legs(a, b) { const u = zoneAt(a.x, a.z), v = zoneAt(b.x, b.z), out = []; if (u < v) for (let n = u; n < v; n++) out.push(GATES[n]); else for (let n = u - 1; n >= v; n--) out.push(GATES[n]); return [...out.filter((g) => Math.hypot(g.x - a.x, g.z - a.z) > 4), b] }
 /** Rough walking distance, going round through the gates. */
 export function walkDist(a, b) { let d = 0, p = a; for (const q of legs(a, b)) { d += Math.hypot(q.x - p.x, q.z - p.z); p = q } return d * 1.2 }
+/** Drop anything to gather that ended up on a scrap of land you cannot walk to. */
+function prune() {
+  const ok = new Uint8Array(SIZE * SIZE), q = [(START.z | 0) * SIZE + (START.x | 0)]; ok[q[0]] = 1
+  while (q.length) { const c = q.pop(); for (const d of [1, -1, SIZE, -SIZE]) { const k = c + d; if (k >= 0 && k < ok.length && !ok[k] && !BLOCK[k]) { ok[k] = 1; q.push(k) } } }
+  const near = (o, R) => { for (let j = -R; j <= R; j += 0.5) for (let i = -R; i <= R; i += 0.5) if (Math.hypot(i, j) <= R && ok[Math.floor(o.z + j) * SIZE + Math.floor(o.x + i)]) return true }
+  for (let i = nodes.length - 1; i >= 0; i--) if (!near(nodes[i], 1.6)) nodes.splice(i, 1)
+}
 let made = false
-export function buildWorld() { if (made) return; made = true; layout(); pave(); carve(); populate(); for (let n = 1; n < 7; n++) setGate(n, false) }
+export function buildWorld() { if (made) return; made = true; layout(); pave(); carve(); populate(); prune(); for (let n = 1; n < 7; n++) setGate(n, false) }
 export const levelOfNode = (n) => NODES[n.type].level

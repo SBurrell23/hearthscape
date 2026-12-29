@@ -5,7 +5,7 @@ export const XPZ = [0, 10, 17, 27, 39, 52, 67, 84] // xp for one gathered thing 
 export const MAX_LEVEL = 50
 
 export const SKILLS = {
-  melee: { name: 'Swordplay', icon: 'sword3', color: '#e8604a', blurb: 'Swords. Steady and close. Costs nothing to swing.' },
+  melee: { name: 'Swords', icon: 'sword3', color: '#e8604a', blurb: 'Steady and close. Costs nothing to swing.' },
   ranging: { name: 'Ranging', icon: 'bow3', color: '#7ac85a', blurb: 'Bows. Hit from afar. Every shot uses an arrow, though many can be picked up again.' },
   magic: { name: 'Magic', icon: 'staff4', color: '#7a8cf8', blurb: 'Staves. Throw spells from afar. Every spell burns a rune.' },
   vitality: { name: 'Vitality', icon: 'potion1', color: '#f07a9a', blurb: 'More health. Grows whenever you fight.' },
@@ -96,12 +96,12 @@ export const GATHER = {
   gem: { skill: 'mining', tool: 'pick', add: 3, xp: 1.25, hits: 3, verb: 'Mine', anim: 'mine', need: (z) => z }, flint: { skill: 'mining', tool: 'pick', add: 0, xp: 0.9, hits: 5, verb: 'Collect', anim: 'pick', need: () => 0 },
   fib: { skill: 'foraging', tool: 'sickle', add: 0, xp: 0.9, hits: 4, verb: 'Pick', anim: 'pick', need: () => 0 }, crop: { skill: 'foraging', tool: 'sickle', add: 2, xp: 1.05, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 },
   herb: { skill: 'foraging', tool: 'sickle', add: 1, xp: 1, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 }, fish: { skill: 'fishing', tool: 'rod', add: 0, xp: 1.15, hits: 9, verb: 'Fish', anim: 'fish', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) },
-  crit: { skill: 'hunting', tool: 'snare', add: 1, xp: 1.35, hits: 3, verb: 'Snare', anim: 'pick', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) }, ess: { skill: 'runecraft', tool: null, add: 0, xp: 1, hits: 6, verb: 'Draw from', anim: 'scan', need: () => 0 },
+  crit: { skill: 'hunting', tool: 'snare', add: 1, xp: 1.35, hits: 3, verb: 'Snare', anim: 'snare', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) }, ess: { skill: 'runecraft', tool: null, add: 0, xp: 1, hits: 6, verb: 'Draw from', anim: 'scan', need: () => 0 },
   folk: { skill: 'thieving', tool: null, add: 0, xp: 1.25, hits: 5, verb: 'Pickpocket', anim: 'steal', need: () => 0 }, stall: { skill: 'thieving', tool: null, add: 3, xp: 1.7, hits: 2, verb: 'Steal from', anim: 'steal', need: () => 0 },
 }
 export const FOLK = ['', 'Tax clerk', 'Crown envoy', 'Crown smuggler', 'Toll officer', 'Crown merchant', 'Quartermaster', 'Court noble'], STALL = ['', 'Tithe cart', 'Crown silk crates', 'Seized barrels', 'Gem inspector table', 'Spice tax chest', 'Impounded furs', 'Royal larder']
 export const NODES = {}
-const NODE_NAME = { wood: (z) => N.wood[z - 1] + ' tree', ore: (z) => N.ore[z - 1].replace(' ore', '') + ' vein', gem: (z) => N.gem[z - 1] + ' rock', flint: () => 'Flint pile', fib: (z) => N.fib[z - 1], crop: (z) => N.crop[z - 1] + ' patch', herb: (z) => N.herb[z - 1], fish: (z) => N.fish[z - 1] + ' shoal', crit: (z) => CRITTERS[z], ess: (z) => N.ess[z - 1].replace('essence', 'stone'), folk: (z) => FOLK[z], stall: (z) => STALL[z] }
+const NODE_NAME = { wood: (z) => N.wood[z - 1] + ' tree', ore: (z) => N.ore[z - 1].replace(' ore', '') + ' vein', gem: (z) => N.gem[z - 1] + ' rock', flint: () => 'Flint pile', fib: (z) => N.fib[z - 1], crop: (z) => N.crop[z - 1] + ' patch', herb: (z) => N.herb[z - 1], fish: (z) => N.fish[z - 1] + ' shoal', crit: (z) => CRITTERS[z], ess: (z) => z === 4 ? 'Runestone' : N.ess[z - 1].replace('essence', 'stone'), folk: (z) => FOLK[z], stall: (z) => STALL[z] }
 for (const [k, g] of Object.entries(GATHER)) for (const z of k === 'flint' ? [1] : Z) NODES[k === 'flint' ? k : k + z] = { id: k === 'flint' ? k : k + z, kind: k, zone: z, name: NODE_NAME[k](z), skill: g.skill, level: z === 1 ? (k === 'gem' ? 3 : k === 'stall' ? 4 : 1) : BASE[z] + g.add, tier: g.need(z), xp: Math.round(XPZ[z] * g.xp), item: k === 'folk' || k === 'stall' ? 'gold' : k === 'flint' ? k : k + z }
 
 // -- creatures ---------------------------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ export const NPCS = {}
   ['Captain Rowena Ash', 'Grim Edda', 'Patch', 'The Whisperer', 'Sir Aldous, Mostly', 'Cook Hobb', 'The Pale Lady']].forEach((l, i) => l.forEach((name, k) => { const r = 'nsgariq'[k]; NPCS[r + (i + 1)] = { zone: i + 1, name, role: r } }))
 
 // -- stations and recipes ----------------------------------------------------------------------------------------------
-export const STATIONS = { forge: { name: 'Forge' }, range: { name: 'Cooking range' }, bench: { name: 'Workbench' }, altar: { name: 'Rune altar' }, still: { name: "Alchemist's still" }, bank: { name: 'Bank' }, board: { name: 'Flier board' }, hearth: { name: 'Hearth' } }
+export const STATIONS = { forge: { name: 'Forge' }, range: { name: 'Cooking range' }, bench: { name: 'Workbench' }, altar: { name: 'Rune altar' }, still: { name: "Alchemist's still" }, bank: { name: 'Bank' }, hearth: { name: 'Hearth' } }
 export const RECIPES = {}
 const XPL = (l) => { let z = 1; while (z < 7 && l >= BASE[z + 1]) z++; const a = BASE[z], b = BASE[z + 1] ?? 42; return XPZ[z] + ((XPZ[z + 1] ?? 100) - XPZ[z]) * Math.min(1, (l - a) / (b - a)) }
 const rec = (id, age, at, skill, level, cost, mult = 1, more = {}) => (RECIPES[id] = { id, n: 1, at, skill, level, cost, age, ...more, xp: Math.round(XPL(level) * mult) })

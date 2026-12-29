@@ -16,7 +16,7 @@ RACE = {'human': (1, 1, 1), 'halfling': (.7, 1.12, 1.22), 'elf': (1.08, .88, .96
 
 
 def person(name, race='human', skin='#d9a27c', hair='#5b3a22', top='#8a5a3a', trim='#d8c08a', legs='#4a3a30', hat=None, hatc='#c8a050', style='short', beard=None, robe=False, apron=None, extra=None, hold=None, seed=5, s=1, eye='#2a1c16', glow=None, more=None):
-    """hat: straw hood cap tall helm horns crown turban kerchief wizard circlet fur bucket feather. style: short long bun bald braids wild. hold: a prop in the right hand."""
+    """hat: hood cap tall helm horns crown turban kerchief wizard circlet fur bucket feather. style: short long bun bald braids wild. hold: a prop in the right hand."""
     S, W, H = RACE[race]
     root = empty(name); hips = empty(name + '_hips', root, (0, 0, .86)); root.scale = (S * s,) * 3
     dark = shade(top, .6); m = Mesh(seed)
@@ -28,9 +28,9 @@ def person(name, race='human', skin='#d9a27c', hair='#5b3a22', top='#8a5a3a', tr
         fat = 1.22 if extra == 'fat' else 1
         m.loft([(0, 0, -.1, .186 * W * fat, .135 * W * fat, legs), (0, 0, .05, .176 * W * fat, .126 * W * fat, '#3a2a20'), (0, 0, .11, .175 * W * fat, .124 * W * fat, top), (0, -.005, .27, .2 * W, .142 * W * fat, top), (0, 0, .38, .21 * W, .138 * W, top), (0, .003, .445, .178 * W, .124 * W, trim), (0, .003, .5, .115 * W, .1 * W, trim), (0, 0, .57, .08, .08)], 12, top)
     m.mat = METAL; m.box((0, -.128 * W, .08), (.08, .03, .06), trim); m.mat = VCOL
-    if robe: m.loft([(0, 0, -.74, .29 * W, .25 * W, trim), (0, 0, -.68, .28 * W, .24 * W, top), (0, 0, -.2, .215 * W, .17 * W, top), (0, 0, .08, .185 * W, .134 * W)], 12, top, wob=.03)
     if race == 'ghost': m.loft([(0, 0, -.78, .02, .02, top), (0, .08, -.6, .2, .16, top), (0, 0, -.1, .2, .15)], 10, top, wob=.08)
-    if apron: m.box((0, -.15 * W, .02), (.24 * W, .03, .56), apron, .8); m.box((0, -.135 * W, .36), (.2 * W, .04, .16), apron)
+    if apron and not robe: m.box((0, -.15 * W, .02), (.24 * W, .03, .56), apron, .8)
+    if apron: m.box((0, -.135 * W, .36), (.2 * W, .04, .16), apron)
     if extra == 'armour': m.mat = METAL; m.loft([(0, 0, .1, .19 * W, .14 * W), (0, -.01, .28, .222 * W, .165 * W), (0, 0, .42, .2 * W, .145 * W)], 10, trim); [m.blob((e * .235 * W, 0, .41), (.1, .11, .08), shade(trim, .7), trim, sub=1, wob=0) for e in (-1, 1)]; m.mat = VCOL
     if extra == 'fur': m.loft([(0, 0, .36, .25 * W, .18 * W), (0, 0, .45, .23 * W, .175 * W), (0, 0, .53, .13, .115)], 9, hatc, wob=.14)
     if extra == 'sash': m.limb([(-.19 * W, -.06, .42), (0, -.158 * W, .24), (.17 * W, -.08, .08)], .04, 5, hatc)
@@ -40,6 +40,10 @@ def person(name, race='human', skin='#d9a27c', hair='#5b3a22', top='#8a5a3a', tr
     if extra == 'cape': m.extrude([(-.2, .15, .46), (.2, .15, .46), (.3, .24, -.62), (-.3, .24, -.62)], (0, .025, 0), hatc)
     if more: more(m, 'torso')
     torso = m.build(name + '_torso', hips, **KW)
+    if robe: # a skirt of its own, hung from the hips: the game shapes it round the legs as they swing
+        m = Mesh(seed + 6); m.loft([(0, 0, -.74, .29 * W, .25 * W, trim), (0, 0, -.68, .28 * W, .24 * W, top), (0, 0, -.52, .26 * W, .218 * W, top), (0, 0, -.36, .238 * W, .194 * W, top), (0, 0, -.2, .215 * W, .17 * W, top), (0, 0, -.06, .2 * W, .152 * W, top), (0, 0, .1, .183 * W, .134 * W)], 14, top, wob=.02)
+        if apron: [m.quad([(l * a * W, -.022 - r * W, z), (g * a * W, -.022 - r * W, z), (g * b * W, -.022 - q * W, y), (l * b * W, -.022 - q * W, y)], apron) for l, g in ((-1, -.33), (-.33, .33), (.33, 1)) for a, r, z, b, q, y in ((.15, .218, -.52, .14, .194, -.36), (.14, .194, -.36, .13, .17, -.2), (.13, .17, -.2, .12, .152, -.06), (.12, .152, -.06, .1, .134, .1))]
+        m.build(name + '_skirt', hips, **KW)
     # the head
     m = Mesh(seed + 1); m.at(s=H)
     if race == 'bones':
@@ -63,7 +67,6 @@ def person(name, race='human', skin='#d9a27c', hair='#5b3a22', top='#8a5a3a', tr
     if beard:
         n = {'short': .07, 'full': .2, 'long': .38}[beard]; m.loft([(0, -.13, .06 - n, .03, .03), (0, -.125, .06 - n * .5, .09, .06), (0, -.095, .07, .13, .085), (0, -.07, .13, .15, .1)], 7, hair, wob=.05, jit=.1); m.limb([(-.08, -.165, .06), (0, -.18, .09), (.08, -.165, .06)], .02, 4, shade(hair, 1.12))
     c, d = hatc, shade(hatc, .68)
-    if hat == 'straw': m.loft([(0, 0, .23, .34, .34), (0, 0, .27, .33, .33), (0, 0, .29, .17, .17), (0, 0, .42, .13, .13)], 11, c, jit=.1); m.loft([(0, 0, .285, .18, .18), (0, 0, .33, .168, .168)], 11, trim)
     if hat == 'hood': m.loft([(0, .03, -.03, .19, .17, d), (0, .04, .08, .2, .18), (0, .04, .22, .19, .185), (0, .05, .34, .13, .14), (0, .12, .41, .04, .05)], 9, c)
     if hat == 'cap': m.loft([(0, 0, .22, .178, .18), (0, 0, .32, .165, .17), (0, .02, .38, .08, .09)], 9, c); m.extrude([(-.12, -.14, .23), (.12, -.14, .23), (.08, -.27, .22), (-.08, -.27, .22)], (0, 0, .025), d)
     if hat == 'tall': m.loft([(0, 0, .24, .27, .27, d), (0, 0, .265, .27, .27), (0, 0, .28, .15, .15), (0, 0, .52, .16, .16)], 10, c); m.loft([(0, 0, .28, .158, .158), (0, 0, .33, .158, .158)], 10, trim)
@@ -88,9 +91,12 @@ def person(name, race='human', skin='#d9a27c', hair='#5b3a22', top='#8a5a3a', tr
         if hold and e < 0: prop(m, hold, trim)
         m.build(f'{name}_fore{side}', arm, (0, 0, -.27), **KW)
         if race == 'ghost': continue
-        m = Mesh(seed + 4); m.loft([(0, 0, -.42, .072 * k, .078 * k), (0, 0, -.2, .09 * k, .096 * k), (0, 0, -.06, .095 * k, .1 * k), (0, 0, .03, .078 * k, .085 * k)], 8, skin if race == 'bones' else legs); leg = m.build(f'{name}_leg{side}', hips, (e * .105 * (W * .6 + .4), 0, -.02), **KW)
+        u = .5 if robe else 1 # nobody sees the legs in a long skirt, so they are kept slim enough never to poke out
+        m = Mesh(seed + 4); m.loft([(0, 0, -.42, .072 * k * u, .078 * k * u), (0, 0, -.2, .09 * k * u, .096 * k * u), (0, 0, -.06, .095 * k * u, .1 * k * u), (0, 0, .03, .078 * k * u, .085 * k * u)], 8, skin if race == 'bones' else legs); leg = m.build(f'{name}_leg{side}', hips, (e * .105 * (W * .6 + .4), 0, -.02), **KW)
         boot = skin if race in ('halfling', 'bones', 'goblin') else '#3a2a22'; f = 1.35 if race in ('halfling', 'goblin') else 1
-        m = Mesh(seed + 5); m.loft([(0, -.03 * f, -.445, .078 * f, .132 * f, shade(boot, .8)), (0, -.03, -.41, .074 * f, .125 * f, boot), (0, 0, -.33, .07 * k, .08 * k, boot), (0, 0, -.14, .076 * k, .082 * k, boot if race not in ('halfling', 'bones', 'goblin') else legs), (0, 0, .03, .072 * k, .076 * k)], 8, legs if race != 'bones' else skin); m.build(f'{name}_shin{side}', leg, (0, 0, -.4), **KW)
+        bare = race in ('halfling', 'bones', 'goblin')
+        m = Mesh(seed + 5); m.loft([(0, 0, -.375, .066 * k, .072 * k, boot), (0, 0, -.33, .07 * k * (u + 1) / 2, .078 * k * (u + 1) / 2, boot), (0, 0, -.14, .076 * k * u, .082 * k * u, legs if bare else boot), (0, 0, .03, .072 * k * u, .076 * k * u)], 8, legs if race != 'bones' else skin); shin = m.build(f'{name}_shin{side}', leg, (0, 0, -.4), **KW)
+        m = Mesh(seed + 7); m.loft([(0, -.035 * f, -.085, .078 * f, .134 * f, shade(boot, .8)), (0, -.035 * f, -.05, .075 * f, .128 * f, boot), (0, -.014, -.012, .069 * k, .092 * k, boot), (0, 0, .03, .06 * k, .066 * k, boot)], 8, boot); m.build(f'{name}_foot{side}', shin, (0, 0, -.36), **KW)
     return root
 
 

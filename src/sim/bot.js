@@ -8,6 +8,7 @@ export class Bot {
   pause(s) { this.wait = Math.max(this.wait, s * this.o.think * (0.7 + Math.random() * 0.6)) }
   step(dt) {
     const g = this.g, p = g.p, a = g.act; if (g.stunned) return
+    if (g.lock) { const l = g.lock; l.aim ??= l.from + l.wide * (Math.random() * 1.3 - 0.15); if (l.n !== l.was) { l.was = l.n; l.aim = l.from + l.wide * (Math.random() * 1.3 - 0.15) } if (l.at >= l.aim) g.pick(); return }
     if (g.f.step !== this.last) { this.last = g.f.step; this.pause(9) }
     // dodge
     const m = g.marks.find((k) => Math.hypot(k.x - p.x, k.z - p.z) < k.r + 0.2); if (m) { if (m.dodge === undefined) m.dodge = Math.random() < this.o.dodge ? 0.35 + Math.random() * 0.25 : 99; if (m.t > m.dodge && !this.fleeing) { this.fleeing = true; let b = null, bd = 1e9; for (let i = 0; i < 16; i++) { const t = i * 0.3927, x = m.x + Math.sin(t) * (m.r + 0.9), z = m.z + Math.cos(t) * (m.r + 0.9), d = Math.hypot(x - p.x, z - p.z); if (!W.isBlocked(x, z) && !g.marks.some((k) => Math.hypot(k.x - x, k.z - z) < k.r) && d < bd) { bd = d; b = [x, z] } } if (b) g.moveTo(...b) } return } this.fleeing = false
@@ -41,7 +42,7 @@ export class Bot {
     if (this.beam(n)) return
     if (n.do === 'go') return this.walk(n)
     if (n.do === 'fight') { const m = g.mobById.get(n.id); if (m.dead) return this.walk({ x: m.hx, z: m.hz }, 6); if (n.style !== p.style) g.setStyle(n.style); return g.use('fight', n.id) }
-    if (n.do === 'station') { if (Math.hypot(n.x - p.x, n.z - p.z) > 2.2) return g.use('station', n.id); this.pause(8); for (const t of TASKS.filter((t) => t.zone === +n.id[0])) g.accept(t.id); return }
+    if (n.do === 'talk' && g.f.met[n.id] && Math.hypot(n.x - p.x, n.z - p.z) <= 2.2) { const l = g.offers(+n.id[1]).filter((t) => t.npc === n.id); if (l.length) { this.pause(6); for (const t of l) g.accept(t.id); return } }
     if (n.do === 'talk') { if (Math.hypot(n.x - p.x, n.z - p.z) > 2.2 || !g.f.met[n.id]) { this.pause(6); return g.use('talk', n.id) } this.pause(5)
       for (const [id, q] of Object.entries(g.f.tasks)) if (q.s === 'on' && TASK[id].npc === n.id && TASK[id].goal.deliver) g.turnIn(id); g.use('talk', n.id); return }
     if (n.do === 'crown') { if (Math.hypot(n.x - p.x, n.z - p.z) > 4) return this.walk(n, 3); g.crown(); return }

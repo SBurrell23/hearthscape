@@ -9,13 +9,33 @@ const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QT = new THREE.Quatern
 const C = (h) => new THREE.Color(h), CELL = 16, SPELL = ['', '#d8fff0', '#c0d0ff', '#b8f04a', '#f0b080', '#ffe06a', '#9af0ff', '#c88aff'], TIP = ['', '#5a5e70', '#d08a4a', '#c8ccd8', '#3a3e48', '#8a9ab0', '#ffd04a', '#b8e8ff']
 const turn = (o, want, k) => { o.rotation.y += Math.atan2(Math.sin(want - o.rotation.y), Math.cos(want - o.rotation.y)) * Math.min(1, k) }
 
+/** The magic in a portal: a turning well of light, a halo, a pool of light on the step, and motes drawn into it. */
+function portal() {
+  const g = new THREE.Group(), u = { t: { value: 0 }, a: { value: C('#3a4cff') }, b: { value: C('#9ad8ff') }, k: { value: 1 } }, add = { transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }
+  const vs = 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }'
+  const well = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.94), new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, transparent: true, depthWrite: false, vertexShader: vs, fragmentShader: `uniform float t, k; uniform vec3 a, b; varying vec2 q;
+    void main(){ float r = length(q), an = atan(q.y, q.x); if (r > 1.) discard; float tw = an + 3.4 * (1. - r) + t * .9;
+      float s1 = pow(.5 + .5 * sin(tw * 3. + sin(r * 9. - t * 2.2) * .7), 2.2), s2 = pow(.5 + .5 * sin(tw * 5. - t * 1.7 + r * 11.), 5.), rim = smoothstep(.72, .98, r), core = exp(-r * r * 7.) * (.85 + .15 * sin(t * 3.1));
+      vec3 c = mix(a * .35, a, s1) + b * (s2 * .55 * (1. - r * .4) + rim * .75) + vec3(1.) * (core * .9 + s1 * s2 * .5); gl_FragColor = vec4(c, (1. - smoothstep(.95, 1., r)) * k * .96); }` })); well.position.y = 1.13; well.renderOrder = 1
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 4, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.3, 'rgba(255,255,255,.34)'); gr.addColorStop(0.65, 'rgba(255,255,255,.09)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const map = new THREE.CanvasTexture(c)
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map, ...add, opacity: 0.6 })); halo.position.y = 1.2; halo.renderOrder = 3
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, ...add, opacity: 0.6 })); pool.position.set(0, 0.2, 0.5); pool.renderOrder = 2
+  const n = 44, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); const motes = new THREE.Points(geo, new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, map, vertexColors: true, ...add })); motes.frustumCulled = false; motes.renderOrder = 4
+  const seed = Array.from({ length: n }, (_, i) => ({ a: i * 2.4, o: Math.random(), v: 0.16 + Math.random() * 0.2, r: 1.1 + Math.random() * 1.1, z: Math.random() * 2 - 0.7, y: Math.random() }))
+  const light = new THREE.PointLight('#8ab4ff', 0, 9, 1.5); light.position.set(0, 1.3, 1.1); g.add(well, halo, pool, motes, light)
+  return { g, light, tint(z) { u.a.value.set('#3a48ff').lerp(C(z), 0.22); u.b.value.set('#9ae0ff').lerp(C(z), 0.3); halo.material.color.set('#5a7cff').lerp(C(z), 0.25); pool.material.color.copy(halo.material.color); light.color.set('#7aa4ff').lerp(C(z), 0.2) }, update(t, dt, night, close) {
+    const beat = 1 + 0.09 * Math.sin(t * 1.9) + 0.04 * Math.sin(t * 5.3); u.t.value = t * (1 + 0); halo.scale.setScalar((4.3 + close * 0.8) * beat); halo.material.opacity = (0.42 + 0.2 * night + close * 0.12) * beat; pool.material.opacity = (0.36 + 0.06 * night) * beat; light.intensity = (6 + 3 * night) * beat
+    seed.forEach((m, i) => { const q = (t * m.v + m.o) % 1, r = m.r * (1 - q) ** 1.3 + 0.05, a = m.a + q * 5, f = Math.sin(q * Math.PI); pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = 1.13 + Math.sin(a) * r * 1.05 * (0.4 + 0.6 * q) - (1 - q) * 0.55 * m.y; pos[i * 3 + 2] = m.z * (1 - q) + 0.05; const c = i % 3 ? u.b.value : light.color; col[i * 3] = (c.r + 0.15) * f; col[i * 3 + 1] = (c.g + 0.15) * f; col[i * 3 + 2] = (c.b + 0.15) * f }); geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true
+  } }
+}
+
 /** Everything in the 3D world. Reads the Game, never changes it. */
 export class View {
   constructor(canvas, game) {
     this.game = game; const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })); this.quality = 1
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12
     const s = (this.scene = new THREE.Scene()); s.background = shared.uMist.value; s.fog = new THREE.Fog('#000', 1, 2)
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.zoom = this.zoomT = 8.2; this.yaw = this.yawT = Math.PI / 4; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.zoom = this.zoomT = 8.2; this.yaw = Math.PI / 4 /* fixed: north is always up and to the right */; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5); this.sun = new THREE.DirectionalLight('#fff', 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0005; this.lamp = new THREE.PointLight('#ffd8a0', 0, 9, 1.6); s.add(this.hemi, this.sun, this.sun.target, this.lamp)
     this.look = { sun: C('#ffe6b8'), sky: C('#bfe8e0'), low: C('#5a6a4a'), shine: 3, fill: 1.4 }
     this.tex = new THREE.DataTexture(new Uint8Array(game.seen), SEEN, SEEN, THREE.RedFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.needsUpdate = true; shared.uSeen.value = this.tex; shared.uFow.value = 1; shared.uSize.value = W.SIZE; this.shown = new Float32Array(game.seen)
@@ -65,7 +85,7 @@ export class View {
     this.npcs = W.npcs.map((n) => { const r = new Rig('np_' + n.id); r.root.position.set(n.x, W.height(n.x, n.z), n.z); r.root.rotation.y = n.dir; r.root.scale.setScalar(1.12); this.scene.add(r.root); return { n, r } })
     this.folk = W.walkers.map((n) => ({ n, x: n.x, z: n.z, tx: n.x, tz: n.z, wait: Math.random() * 6, r: null })); this.clerk = new Map(); this.shots = []
     this.stars = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: '#ffe04a', toneMapped: false })); m.position.set(Math.cos(i * 1.57) * 0.34, 0, Math.sin(i * 1.57) * 0.34); this.stars.add(m) } this.scene.add(this.stars)
-    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0
+    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0; this.gate = portal(); this.scene.add(this.gate.g)
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
@@ -89,20 +109,20 @@ export class View {
   frame(dt) {
     const G = this.game, p = G.p, T = performance.now() / 1000, A = G.act; shared.uTime.value = T
     const y = W.height(p.x, p.z); this.focus.lerp(V.set(p.x, y + 0.6, p.z), this.snap ? 1 : Math.min(1, dt * 7)); this.snap = false
-    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 9); const z = this.zoom, c = this.cam; Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld()
+    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); const z = this.zoom, c = this.cam; Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld()
     this.stream(); if (this.dirty || Math.hypot(this.focus.x - this.bx, this.focus.z - this.bz) > 6 || this.bR < this.zoomT * Math.max(1.75, this.aspect * 1.08) + 8) this.rebuild()
     this.fog(dt); this.light(dt)
     // the pilot
     const h = this.hero, R = h.root; R.position.set(p.x, y, p.z); const da = Math.atan2(Math.sin(p.dir - R.rotation.y), Math.cos(p.dir - R.rotation.y)); R.rotation.y += da * Math.min(1, dt * 14)
     let mode = 'idle', tool = G.weapon?.id ?? null
     if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', study: () => 'scan', beam: () => 'beam', craft: () => 'craft' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : null } else if (A.kind === 'craft' || A.kind === 'study') tool = null }
-    if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'; if (G.stunned) { mode = 'stun'; tool = null }
+    if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'; if (G.lock) { mode = 'steal'; tool = null } if (G.stunned) { mode = 'stun'; tool = null }
     this.stars.visible = G.stunned; if (G.stunned) { this.stars.position.set(p.x, y + 1.95, p.z); this.stars.rotation.y = T * 4 }
     const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
     const near = (o, r = this.bR ?? 40) => Math.hypot(o.x - p.x, o.z - p.z) < r && G.isSeen(o.x, o.z)
     for (const q of this.npcs) { q.r.root.visible = near(q.n); if (q.r.root.visible) { const d = Math.hypot(q.n.x - p.x, q.n.z - p.z); turn(q.r.root, d < 5 ? Math.atan2(p.x - q.n.x, p.z - q.n.z) : q.n.dir, dt * 4); q.r.update(dt, {}) } }
-    this.stroll(dt, near); this.fires(dt)
+    this.stroll(dt, near); this.fires(dt); this.gateway(dt)
     for (const m of G.mobs) {
       let q = this.mobs.get(m.id); const show = near(m) && (!m.dead || q?.dying)
       if (!show) { if (q) { q.r.dispose(); this.mobs.delete(m.id) } continue }
@@ -153,7 +173,7 @@ export class View {
       else if ((f.wait -= dt) <= 0) {
         const L = Math.hypot(f.tx - f.x, f.tz - f.z), s = 1.25 * dt
         if (L < 0.1) { f.wait = 2 + Math.random() * 7; const a = Math.random() * 6.283, r = 3 + Math.random() * 9; f.tx = T.x + Math.cos(a) * r; f.tz = T.z + Math.sin(a) * r }
-        else { const nx = f.x + ((f.tx - f.x) / L) * s, nz = f.z + ((f.tz - f.z) / L) * s; if (W.isBlocked(nx, nz)) { f.tx = f.x; f.tz = f.z } else { f.x = nx; f.z = nz; moving = true; turn(f.r.root, Math.atan2(f.tx - f.x, f.tz - f.z), dt * 8) } }
+        else { const nx = f.x + ((f.tx - f.x) / L) * s, nz = f.z + ((f.tz - f.z) / L) * s; if (W.isBlocked(nx, nz) || W.hidden(nx, nz)) { f.tx = f.x; f.tz = f.z } else { f.x = nx; f.z = nz; moving = true; turn(f.r.root, Math.atan2(f.tx - f.x, f.tz - f.z), dt * 8) } }
       }
       f.r.root.position.set(f.x, W.height(f.x, f.z), f.z); f.r.update(dt, { moving, speed: 0.55 })
     }
@@ -162,6 +182,12 @@ export class View {
   mark(n, dt, show) {
     let q = this.clerk.get(n.id); if (!show) { if (q) { q.dispose(); this.clerk.delete(n.id) } return } if (!q) { q = new Rig(n.type); q.root.position.set(n.x, W.height(n.x, n.z), n.z); q.root.rotation.y = n.rot; this.scene.add(q.root); this.clerk.set(n.id, q) }
     const a = this.game.act, p = this.game.p, robbed = a?.o === n && !a.go; if (q.angry > 0) { q.angry -= dt; turn(q.root, Math.atan2(p.x - n.x, p.z - n.z), dt * 12) } else if (robbed) turn(q.root, Math.atan2(n.x - p.x, n.z - p.z), dt * 5); else turn(q.root, n.rot + Math.sin(performance.now() / 4000 + n.rot * 3) * 1.2, dt * 2); q.update(dt, { mode: q.angry > 0 ? 'fight' : 'idle', t: 0.6 })
+  }
+  /** The light inside the nearest woken portal. */
+  gateway(dt) {
+    const p = this.game.p, F = this.game.f, P = this.gate; let b = null, bd = 34; for (const t of W.towns) if (t && F.hearths[t.zone] && this.game.isSeen(t.slots.portal.x, t.slots.portal.z)) { const s = t.slots.portal, d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; b = t } }
+    P.k = Math.min(1, (P.k ?? 1) + dt * 0.6); P.g.visible = !!b; if (!b) { P.light.intensity = 0; return } const s = b.slots.portal; if (P.zone !== b.zone) { P.zone = b.zone; P.tint(ZONES[b.zone].color) } P.g.position.set(s.x, W.height(s.x, s.z), s.z); P.g.rotation.y = s.rot
+    P.update(performance.now() / 1000, dt, this.night, Math.max(0, 1 - bd / 5))
   }
   /** Firelight and sparks from whichever fire is nearest. */
   fires(dt) {
