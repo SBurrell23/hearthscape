@@ -129,7 +129,7 @@ const bulk = (kind, zone, x, z, rot) => ({ x, z, fx: Math.sin(rot), fz: Math.cos
 /** The camera always looks from the south-east, so whatever stands behind a building from there cannot be seen. */
 const PITCH = Math.tan(0.64), covers = (b, x, z, y = 0.45) => { const X = x - b.x, Z = z - b.z; if (Math.hypot(X, Z) > 11) return false; for (let t = 0; y + t * PITCH < b.h; t += 0.25) { const px = X + t * 0.7071, pz = Z + t * 0.7071; if (Math.abs(px * b.fx + pz * b.fz) < b.d && Math.abs(px * b.fz - pz * b.fx) < b.w) return true } return false }
 export const hidden = (x, z) => bulks.some((b) => covers(b, x, z))
-const TOWNSCAPE = ['hall', 'smithy', 'inn', 'lodge', 'tower', 'shop', 'home', 'home', 'home']
+const TOWNSCAPE = ['hall', 'smithy', 'inn', 'lodge', 'tower', 'shop', 'home', 'home']
 /** Stand buildings round the square wherever the roads leave room, doors facing in, each with its keeper and its work outside. */
 function settle(zn, used, key) { for (let s = 0; s < 200; s++) { const n = npcs.length, l = landmarks.length, b = bulks.length; try { return lay(zn, mulberry32(zn * 1000 + s), used, key) } catch (e) { if (s === 199) throw e; npcs.length = n; landmarks.length = l; bulks.length = b } } }
 function lay(zn, r, used, key) {
@@ -163,14 +163,14 @@ function lay(zn, r, used, key) {
     if (!got) throw new Error(`no room for the ${id} in zone ${zn}`); busy.push(got); if (id === 'q') npcs.push({ id: 'q' + zn, zone: zn, ...got, dir: Math.atan2(cx - got.x, cz - got.z) }); else slots[id] = got
   }
   for (const p of placed) blockDisc(p.x, p.z, 2.5)
-  // portal and bank turn towards the square, but never so far that you see them edge on
-  const CAM = Math.PI / 4, face = (p) => { const a = Math.atan2(cx - p.x, cz - p.z) - CAM; return CAM + Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(a), Math.cos(a)))) }
-  for (const [k, p] of Object.entries(slots)) { p.rot ??= k === 'hearth' ? 0 : face(p); if (k !== 'portal') blockDisc(p.x, p.z, k === 'hearth' ? 1.1 : 0.75) }
+  // everything you use turns towards the square, but never so far that you see it edge on or from behind
+  const CAM = Math.PI / 4, face = (p, to = Math.atan2(cx - p.x, cz - p.z), most = 0.6) => { const a = to - CAM; return CAM + Math.max(-most, Math.min(most, Math.atan2(Math.sin(a), Math.cos(a)))) }
+  for (const [k, p] of Object.entries(slots)) { p.rot = k === 'hearth' ? 0 : p.rot === undefined || k === 'portal' ? (p.rot ?? face(p)) : face(p, p.rot, 0.75); if (k !== 'portal') blockDisc(p.x, p.z, k === 'hearth' ? 1.45 : 0.75) }
   for (const p of placed) { const L = Math.hypot(p.x - cx, p.z - cz); for (let d = 3; d < L - 2.6; d += 0.4) stamp(ROAD, p.x + (cx - p.x) * (1 - d / L), p.z + (cz - p.z) * (1 - d / L), 1.6, 0.5) }
   for (let j = -TOWN_R; j <= TOWN_R; j++) for (let i = -TOWN_R; i <= TOWN_R; i++) if (Math.hypot(i, j) < TOWN_R - 2.5) used.add(key(c.x + i, c.z + j))
-  for (let i = 0, t = 0; i < 7 && t < 900; t++) { const a = r() * 6.283, d = 3 + r() * 9, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!isBlocked(x, z) && !hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > 1.6)) { walkers.push({ id: `w${zn}_${i}`, zone: zn, model: `v${zn}_${'abcd'[i % 4]}`, x, z }); i++ } }
+  for (let i = 0, t = 0; i < 3 && t < 900; t++) { const a = r() * 6.283, d = 3 + r() * 9, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!isBlocked(x, z) && !hidden(x, z) && busy.every((b) => Math.hypot(b.x - x, b.z - z) > 1.6)) { walkers.push({ id: `w${zn}_${i}`, zone: zn, model: `v${zn}_${'abcd'[i % 4]}`, x, z }); i++ } }
   // fences, barrels, lamps and carts in the gaps
-  for (let i = 0, t = 0; i < 16 && t < 3000; t++) { const a = r() * 6.283, d = 5 + r() * 11.5, x = Math.floor(cx + Math.cos(a) * d) + 0.5, z = Math.floor(cz + Math.sin(a) * d) + 0.5; if (isBlocked(x, z) || roadDist(x, z) < 1.7 || busy.some((b) => Math.hypot(b.x - x, b.z - z) < 1.9) || placed.some((p) => Math.hypot(p.x - x, p.z - z) < 3.3) || (props.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2))) continue; const p = { m: `u${zn}_${1 + (i % 6)}`, x, z }; props.push(p); put(p.m, x, z, 1, Math.atan2(cx - x, cz - z)); BLOCK[key(x, z)] = 1; i++ }
+  for (let i = 0, t = 0; i < 10 && t < 3000; t++) { const a = r() * 6.283, d = 5 + r() * 11.5, x = Math.floor(cx + Math.cos(a) * d) + 0.5, z = Math.floor(cz + Math.sin(a) * d) + 0.5; if (isBlocked(x, z) || roadDist(x, z) < 1.7 || busy.some((b) => Math.hypot(b.x - x, b.z - z) < 1.9) || placed.some((p) => Math.hypot(p.x - x, p.z - z) < 3.3) || (props.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2))) continue; const p = { m: `u${zn}_${1 + (i % 6)}`, x, z }; props.push(p); put(p.m, x, z, 1, Math.atan2(cx - x, cz - z)); BLOCK[key(x, z)] = 1; i++ }
 }
 const props = [], put = (m, x, z, s, rot) => { if (!decor.has(m)) decor.set(m, []); decor.get(m).push({ x, z, s, rot }) }
 function populate() {

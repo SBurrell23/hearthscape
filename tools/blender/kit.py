@@ -2,13 +2,13 @@
 from lowpoly import *
 KW = dict(ao=.4, ground=False)
 #         roof lo/hi, wall, beam, stone, accent, glow
-PAL = {1: dict(roof=('#a8772c', '#e8c25a'), wall='#f0e2bf', beam='#6e4526', stone='#9a9488', acc='#c8443a', glow='#ffcf6a', wood='#9a6638'),
-       2: dict(roof=('#33589a', '#8ab4e8'), wall='#e6e6f0', beam='#c8cbd8', stone='#8f9ab4', acc='#8a6ae0', glow='#a8e8ff', wood='#cfc8c0'),
-       3: dict(roof=('#5a5a2a', '#a09a3e'), wall='#8a6a40', beam='#4a3a22', stone='#6a6a50', acc='#d8662a', glow='#d8ff5a', wood='#7a5a34'),
-       4: dict(roof=('#5a3a3a', '#a85a3a'), wall='#a89c90', beam='#6a625c', stone='#8a8078', acc='#e0a03a', glow='#ff9a3a', wood='#8a5a38'),
-       5: dict(roof=('#c8803a', '#f0b060'), wall='#eccb90', beam='#a86a3a', stone='#d4ac70', acc='#2a9a9a', glow='#ffe07a', wood='#a8703a'),
-       6: dict(roof=('#4a5468', '#f2f8ff'), wall='#8a6244', beam='#5a3e2c', stone='#8c98aa', acc='#c23a3a', glow='#ffb04a', wood='#a07a54'),
-       7: dict(roof=('#2a2228', '#5a4a52'), wall='#5a5058', beam='#2e2428', stone='#6a606a', acc='#b02a3a', glow='#ffb84a', wood='#4a3a36')}
+PAL = {1: dict(odd=('#8a5a34', '#6f7a44', '#c88a5a'), roof=('#8a5230', '#c08850'), wall='#c8b898', beam='#6e4526', stone='#9a9488', acc='#c8443a', glow='#ffcf6a', wood='#9a6638'),
+       2: dict(odd=('#6a8ad0', '#a8c8f0', '#7a70c0'), roof=('#33589a', '#8ab4e8'), wall='#d4d6e4', beam='#c8cbd8', stone='#8f9ab4', acc='#8a6ae0', glow='#a8e8ff', wood='#cfc8c0'),
+       3: dict(odd=('#7a5a34', '#8a4a2a', '#6a7a3a'), roof=('#5a5a2a', '#a09a3e'), wall='#8a6a40', beam='#4a3a22', stone='#6a6a50', acc='#d8662a', glow='#d8ff5a', wood='#7a5a34'),
+       4: dict(odd=('#7a4a48', '#8a5a3a', '#4a3438'), roof=('#5a3a3a', '#a85a3a'), wall='#a89c90', beam='#6a625c', stone='#8a8078', acc='#e0a03a', glow='#ff9a3a', wood='#8a5a38'),
+       5: dict(odd=('#1f8088', '#5ac0c0', '#e0b04a'), roof=('#c8803a', '#f0b060'), wall='#eccb90', beam='#a86a3a', stone='#d4ac70', acc='#2a9a9a', glow='#ffe07a', wood='#a8703a'),
+       6: dict(odd=(), roof=('#4a5468', '#f2f8ff'), wall='#8a6244', beam='#5a3e2c', stone='#8c98aa', acc='#c23a3a', glow='#ffb04a', wood='#a07a54'),
+       7: dict(odd=('#6a4a4a', '#4a424a'), roof=('#2a2228', '#5a4a52'), wall='#5a5058', beam='#2e2428', stone='#6a606a', acc='#b02a3a', glow='#ffb84a', wood='#4a3a36')}
 
 
 # -- people ----------------------------------------------------------------------------------------------------------
@@ -167,6 +167,115 @@ def leg4(col, dark, r=.07, foot=.075):
     return f
 
 
+# -- stone, shingle and paint -----------------------------------------------------------------------------------------
+def brick(m, q, n, out, bev, col, jit=.07):
+    """One dressed stone standing `out` from a wall. q: its corners on the wall, from bottom left, anticlockwise."""
+    q = [Vector(p) for p in q]; c = sum(q, Vector()) / 4; f = [p + (c - p).normalized() * bev + n * out for p in q]
+    m.add(q + f, [(4, 5, 6, 7), (2, 3, 7, 6), (1, 2, 6, 5), (3, 0, 4, 7)], col, [c - n] * 4, jit)
+
+
+def tile(m, q, n, thick, col, jit=.08):
+    """One shingle: thick at the lower edge, thin where the next row covers it."""
+    q = [Vector(p) for p in q]; f = [q[0] + n * thick, q[1] + n * thick, q[2] + n * thick * .3, q[3] + n * thick * .3]; c = sum(q, Vector()) / 4
+    m.add(q + f, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7)], col, [c - n] * 4, jit)
+
+
+def clad(m, P, rows, cols, col, kind='brick', out=.035, gap=.022, wrap=False, rag=.12, skip=None, odd=()):
+    """Covers a surface P(s, t), s along and t up, both 0 to 1, in staggered courses. cols: a number, or one for each height. odd: stray colours."""
+    r = m.r
+    for j in range(rows):
+        t0, t1 = j / rows, (j + 1) / rows; n = max(1, round(cols(t0) if callable(cols) else cols)); off = .5 * (j % 2) if n > 1 else 0
+        cut = [(i + off + (r.uniform(-rag, rag) if n > 1 else 0)) / n for i in range(n + (0 if wrap or not off else 1))]
+        cut = cut + [cut[0] + 1] if wrap else [0] + [k for k in cut if .3 / n < k < 1 - .3 / n] + [1]
+        for a, b in zip(cut, cut[1:]):
+            if skip and skip((a + b) / 2, (t0 + t1) / 2): continue
+            c = col((a + b) / 2, (t0 + t1) / 2) if callable(col) else col
+            c = r.choice(odd) if odd and r.random() < .1 else shade(c, r.choice((.86, .94, 1, 1, 1.07, 1.14)))
+            top = min(1, t1 + (.35 / rows if kind == 'tile' else 0)); q = [Vector(P(a, t0)), Vector(P(b, t0)), Vector(P(b, top)), Vector(P(a, top))]
+            w = max(.05, (q[1] - q[0]).length); u = (q[1] - q[0]).normalized() if w > .051 else Vector((1, 0, 0)); v = ((q[3] + q[2]) - (q[0] + q[1])).normalized(); nn = u.cross(v)
+            if nn.length < .01: continue
+            nn.normalize(); g = min(gap, w * .2)
+            if kind == 'tile': dip = v * -r.uniform(0, .22) * ((q[3] - q[0]).length) * .5; tile(m, [q[0] + u * g * .5 + dip, q[1] - u * g * .5 + dip, q[2] - u * g * .5, q[3] + u * g * .5], nn, out * r.uniform(.8, 1.25), c)
+            else: k = v * g * .5; brick(m, [q[0] + u * g * .5 + k, q[1] - u * g * .5 + k, q[2] - u * g * .5 - k, q[3] + u * g * .5 - k], nn, out * r.uniform(.7, 1.3), min(.02, w * .15), c)
+
+
+def masonry(m, x, y, z, w, d, h, col, bw=.42, bh=.26, out=.035, odd=(), taper=1, sides='fblr'):
+    """Four stone walls round a w by d block, over mortar."""
+    m.box((x, y, z + h / 2), (w, d, h), shade(col, .62), taper, jit=.03); rows = max(2, round(h / bh))
+    for k, (ax, ay, bx, by, L) in dict(f=(-1, -1, 1, -1, w), r=(1, -1, 1, 1, d), b=(1, 1, -1, 1, w), l=(-1, 1, -1, -1, d)).items():
+        if k not in sides: continue
+        def P(s, t): f = (1 + (taper - 1) * t) / 2; return (x + (ax + (bx - ax) * s) * w * f, y + (ay + (by - ay) * s) * d * f, z + h * t)
+        clad(m, P, rows, L / bw, col, 'brick', out, odd=odd)
+
+
+def turret(m, rings, col, bw=.42, bh=.27, out=.035, odd=(), kind='brick', n=14, core=.62, cols=None, x=0, y=0, squash=0, skip=None):
+    """Stones or shingles round anything turned on a wheel. rings: (z, rx, ry), bottom to top."""
+    m.loft([(x, y, z, a, b) for z, a, b in rings], n, shade(col if not callable(col) else col(0, .5), core), jit=.03); zs = [((rings[i + 1][0] - rings[i][0]) ** 2 + (rings[i + 1][1] - rings[i][1]) ** 2) ** .5 for i in range(len(rings) - 1)]; T = sum(zs)
+    def at(t):
+        t *= T
+        for i, L in enumerate(zs):
+            if t <= L or i == len(zs) - 1: k = min(1, t / L); return tuple(rings[i][q] + (rings[i + 1][q] - rings[i][q]) * k for q in range(3))
+            t -= L
+    def P(s, t): z, a, b = at(t); s = s * math.tau; return (x + math.cos(s) * a, y + math.sin(s) * b, z)
+    clad(m, P, max(2, round(T / bh)), cols or (lambda t: max(5, math.pi * (at(t)[1] + at(t)[2]) / bw)), col, kind, out, wrap=True, odd=odd, skip=skip)
+
+
+def shingled(m, x, y, z, w, d, h, lo, hi, over=.3, along='x', size=.3, thick=.055, odd=(), skip=None, ridge=None, col=None):
+    """A ridged roof in staggered shingles, over boards."""
+    W, D = (w, d) if along == 'x' else (d, w); L = W / 2 + over * .7; run = D / 2 + over; dip = over * h / (D / 2); G = lambda u, v, zz: (x + u, y + v, zz) if along == 'x' else (x + v, y + u, zz); top = z + h + .1
+    for e in (-1, 1):
+        f = e if along == 'x' else -e
+        P = lambda s, t: G((-L + 2 * L * s) * -f, e * run * (1 - t), z - dip + (top - z + dip) * t)
+        m.quad([P(0, 0), P(1, 0), P(1, 1), P(0, 1)], shade(lo, .55), jit=.02); clad(m, P, max(4, round(math.hypot(run, h + dip) / (size * .8))), 2 * L / size, col or (lambda s, t: mix(lo, hi, t)), 'tile', thick, .02, odd=odd, skip=skip)
+        for k in (-1, 1): m.limb([G(k * L, e * run, z - dip - .03), G(k * L, 0, top - .02)], .05, 4, ridge or shade(lo, .7)) # barge boards
+    n = round(2 * L / .34)
+    for i in range(n): u = -L + (i + .5) * 2 * L / n; m.add([G(u - L / n * 1.08, -.13, top - .05), G(u + L / n * 1.08, -.13, top - .05), G(u + L / n * 1.08, .13, top - .05), G(u - L / n * 1.08, .13, top - .05), G(u - L / n * 1.08, 0, top + .08), G(u + L / n * 1.08, 0, top + .1)], [(0, 1, 5, 4), (2, 3, 4, 5), (0, 3, 4), (1, 2, 5)], shade(ridge or hi, .9), jit=.1)
+    return z + h
+
+
+def slab(m, w, d, lo, hi, size=.3, odd=()):
+    """A lean-to roof, flat in its own space: shingles over boards."""
+    m.box((0, 0, -.02), (w, d, .05), shade(lo, .6)); clad(m, lambda s, t: (-w / 2 + w * s, -d / 2 + d * t, .01), round(d / size), w / size, lambda s, t: mix(lo, hi, t), 'tile', .05, .02, odd=odd)
+
+
+def boards(m, x, y, z, w, d, h, col, along='x'):
+    """Upright planks filling the triangle under a roof."""
+    W = d if along == 'x' else w; n = max(5, round(W / .24))
+    for e in (-1, 1):
+        for i in range(n):
+            a, b = -W / 2 + i * W / n + .008, -W / 2 + (i + 1) * W / n - .008; ha, hb = (h * (1 - abs(v) / (W / 2)) for v in (a, b)); o = e * ((w if along == 'x' else d) / 2 + .02); G = lambda u, zz: (x + o, y + u, zz) if along == 'x' else (x + u, y + o, zz)
+            m.extrude([G(a, z), G(b, z), G(b, z + max(.01, hb)), G(a, z + max(.01, ha))], (-e * .1, 0, 0) if along == 'x' else (0, -e * .1, 0), shade(col, m.r.choice((.82, .92, 1, 1.08))))
+
+
+def planks(m, c, size, col, n=None, axis='x', jit=.08):
+    """A board top made of separate planks."""
+    x, y, z = c; w, d, h = size; n = n or max(2, round((d if axis == 'x' else w) / .16))
+    for i in range(n): k = -.5 + (i + .5) / n; m.box((x, y + d * k, z + m.r.uniform(-.006, .006)) if axis == 'x' else (x + w * k, y, z), (w, d / n - .012, h) if axis == 'x' else (w / n - .012, d, h), shade(col, m.r.choice((.86, .95, 1.04, 1.12))), jit=jit)
+
+
+def flower(m, x, y, z, r, c, mid='#ffe08a', leaf='#5f8f4a'):
+    """A folk-painted flower on a face that looks along -Y."""
+    d = lambda a, k: (x + math.cos(a) * k * r, y, z + math.sin(a) * k * r)
+    for s in (-1, 1): m.quad([(x, y + .001, z - r * .9), (x + s * r * 1.5, y + .001, z - r * 1.15), (x + s * r * 1.9, y + .001, z - r * .55), (x + s * r * .9, y + .001, z - r * .45)], leaf)
+    for i in range(6): a = i * math.pi / 3 + .52; m.quad([d(a, .2), d(a - .42, .8), d(a, 1.12), d(a + .42, .8)], c if i % 2 else mix(c, '#ffffff', .22), jit=.05)
+    m.quad([(x + math.cos(i * math.pi / 3) * r * .34, y - .003, z + math.sin(i * math.pi / 3) * r * .34) for i in range(6)], mid, jit=.03)
+
+
+def painted(m, x, y, z, w, h, ground, cs, n=None):
+    """A hand-painted panel facing -Y: a coloured ground, a border of diamonds, and a row of flowers."""
+    m.box((x, y + .01, z), (w, .02, h), ground, jit=.05); y -= .004; b = h * .13; line = mix(cs[1], '#ffffff', .35)
+    for e in (-1, 1):
+        zz = z + e * (h / 2 - b * .75); k = max(4, round(w / (b * 2.1)))
+        for i in range(k): X = x - w / 2 + (i + .5) * w / k; m.quad([(X - b * .5, y, zz), (X, y, zz - b * .5), (X + b * .5, y, zz), (X, y, zz + b * .5)], cs[i % 2], jit=.06)
+        m.quad([(x - w / 2, y, z + e * (h / 2 - b * 1.5) - .006), (x + w / 2, y, z + e * (h / 2 - b * 1.5) - .006), (x + w / 2, y, z + e * (h / 2 - b * 1.5) + .006), (x - w / 2, y, z + e * (h / 2 - b * 1.5) + .006)], line)
+    n = n or max(1, round(w / (h * .75)))
+    for i in range(n): flower(m, x - w / 2 + (i + .5) * w / n, y, z + h * .04, h * .17, cs[i % len(cs)], cs[(i + 1) % len(cs)] if len(cs) > 2 else '#ffe08a')
+
+
+# ground colour and three brushes for what each people paint on their work
+PAINT = {1: ('#2f5f6a', '#e8a03a', '#d8503a', '#f0e2bf'), 2: ('#4a4a9a', '#c8a8f0', '#8ad8f0', '#f0ecff'), 3: ('#6a3a22', '#c8d04a', '#e8803a', '#e8d8a0'), 4: ('#3a4a5a', '#e0a03a', '#c86a3a', '#d8d0c0'), 5: ('#1f7a80', '#f0b03a', '#e0603a', '#fff0d0'), 6: ('#8a2f34', '#f0d060', '#5a90c8', '#f4f0e8'), 7: ('#33303c', '#b03a44', '#d89a4a', '#a89aa8')}
+
+
 # -- buildings ---------------------------------------------------------------------------------------------------------
 def gable(m, x, y, z, w, d, h, lo, hi, over=.3, rows=4, thick=.12, wob=.0, along='x'):
     """A ridged roof over a w by d block, in overlapping courses. along: the direction of the ridge."""
@@ -194,7 +303,7 @@ class Style:
     def roof(self, m, x, y, z, w, d, h=1.2): endwall(m, x, y, z, w, d, h, self.p['wall'], self.along); return gable(m, x, y, z, w, d, h, *self.p['roof'], along=self.along)
     def door(self, m, x, y, z=.2, w=.7, h=1.15): m.box((x, y - .02, z + h / 2), (w + .16, .1, h + .12), self.p['beam']); m.box((x, y - .06, z + h / 2), (w, .08, h), self.p['wood']); [m.box((x - w / 2 + (i + .5) * w / 4, y - .105, z + h / 2), (.015, .01, h), shade(self.p['wood'], .6)) for i in range(1, 4)]; m.mat = METAL; m.blob((x + w * .32, y - .12, z + h * .48), .045, '#c8a04a', '#e8c86a', sub=1, wob=0); m.mat = VCOL
     def win(self, m, x, y, z, w=.46, h=.5): m.box((x, y - .01, z), (w + .14, .08, h + .14), self.p['beam']); old, m.mat = m.mat, LUME; m.box((x, y - .035, z), (w, .06, h), self.p['glow'], jit=.03); m.mat = old; m.box((x, y - .07, z), (.03, .02, h), self.p['beam']); m.box((x, y - .07, z), (w, .02, .03), self.p['beam'])
-    def chimney(self, m, x, y, z, h=1.2, w=.5): m.box((x, y, z + h / 2), (w, w, h), self.p['stone'], .85, jit=.12); m.box((x, y, z + h + .04), (w, w, .1), shade(self.p['stone'], .75)); m.orb((x, y, z + h + .06), w * .22, '#ff8a3a')
+    def chimney(self, m, x, y, z, h=1.2, w=.5): masonry(m, x, y, z, w, w, h, self.p['stone'], .28, .19, .03, taper=.85); m.box((x, y, z + h + .04), (w, w, .1), shade(self.p['stone'], .75)); m.orb((x, y, z + h + .06), w * .22, '#ff8a3a')
     def lamp(self, m, x, y, z): m.box((x, y, z + .14), (.14, .14, .03), self.p['beam']); m.orb((x, y, z), .085, self.p['glow']); m.box((x, y, z - .11), (.12, .12, .03), self.p['beam'])
     def post(self, m, x, y, h, r=.07): m.tube((x, y, 0), (x, y, h), r, r * .85, 6, self.p['beam'])
     def touch(self, m, kind, w, d, h): pass
@@ -231,24 +340,23 @@ def building(z, kind, st):
         st.door(m, 0, y, .2, .95, 1.3); [st.win(m, e * 1.45, y, 1.15) for e in (-1, 1)]; [m.box((0, y - .22 - i * .2, .14 - i * .05), (1.5 + i * .2, .24, .14), shade(p['stone'], 1.08)) for i in range(2)]; [banner(m, e * .82, y - .12, 1.85, 1.0, .36, p['acc'], p['beam'], p['glow']) for e in (-1, 1)]
     if kind == 'smithy':
         w, d, h = 2.5, 2.3, 1.45; st.wall(m, .7, .5, 0, w, d, h); st.roof(m, .7, .5, h, w, d, 1.0); y = .5 - d / 2; st.door(m, 1.2, y, 0, .65, 1.1)
-        st.chimney(m, -.3, .9, 0, 3.0, .75); [st.post(m, x, -1.5, 1.35) for x in (-1.9, -.4)]; m.at(-1.15, -.55, 1.42, rx=.16); m.box((0, 0, 0), (1.9, 2.2, .1), mix(*p['roof'], .5)); m.at(); m.box((-1.2, .6, .35), (1.1, .8, .7), p['stone'], .9, jit=.12); m.orb((-1.2, .3, .72), .22, '#ff8a2a'); m.blob((-1.2, .5, .72), (.42, .3, .12), '#5a1a10', '#ff9a3a', sub=1); anvil(m, -1.2, -.7); sign(m, 2.05, y, 1.5, st, 'anvil')
+        st.chimney(m, -.3, .9, 0, 3.0, .75); [st.post(m, x, -1.5, 1.35) for x in (-1.9, -.4)]; m.at(-1.15, -.55, 1.42, rx=.16); slab(m, 1.9, 2.2, *(p['roof'] if z != 6 else ('#4c4654', '#e8f0f8')), odd=p['odd']); m.at(); masonry(m, -1.2, .6, 0, 1.1, .8, .7, p['stone'], .3, .2, .03, taper=.92); m.orb((-1.2, .3, .72), .22, '#ff8a2a'); m.blob((-1.2, .5, .72), (.42, .3, .12), '#5a1a10', '#ff9a3a', sub=1); anvil(m, -1.2, -.7); sign(m, 2.05, y, 1.5, st, 'anvil')
     if kind == 'inn':
         w, d, h = 3.9, 2.8, 1.35; st.base(m, w, d); st.wall(m, 0, .1, .2, w, d, h); st.wall(m, 0, .1, .2 + h, w + .24, d + .24, 1.15); st.roof(m, 0, .1, 1.35 + h, w + .24, d + .24, 1.25); y = .1 - d / 2
         st.door(m, -.5, y, .2, .8, 1.15); st.win(m, .7, y, 1.0, .6); st.win(m, 1.5, y, 1.0); [st.win(m, x, y - .12, 2.15) for x in (-1.3, -.3, .7, 1.5)]; sign(m, -1.55, y - .12, 1.45, st, 'mug'); st.chimney(m, 1.3, .6, 2.6, 1.5, .5); barrelp(m, 1.95, y - .3); barrelp(m, 1.55, y - .42, .17, .4); st.lamp(m, .1, y - .2, 1.35)
     if kind == 'lodge':
         w, d, h = 3.4, 2.5, 1.45; st.wall(m, 0, .2, .0, w, d, h); st.roof(m, 0, .2, h, w, d, 1.45); y = .2 - d / 2; st.door(m, .75, y, 0, .7, 1.1); st.win(m, -.35, y, .95); sign(m, 1.7, y, 1.35, st, 'bow')
-        m.limb([(.75, y - .12, 1.28), (.5, y - .5, 1.42), (.55, y - .62, 1.7)], [.03, .025, .006], 4, '#f0e4c8'); m.limb([(.75, y - .12, 1.28), (1.0, y - .5, 1.42), (.95, y - .62, 1.7)], [.03, .025, .006], 4, '#f0e4c8')
         m.at(-1.6, y - .35, .75, rx=-.25); m.tube((0, .06, 0), (0, 0, 0), .42, .42, 12, '#e8d8a8'); [m.tube((0, -.01 * i, 0), (0, -.01 * i - .02, 0), r, r, 12, c) for i, (r, c) in enumerate(((.3, '#c8443a'), (.2, '#f4ead0'), (.1, '#c8443a')))]; [m.tube((dx, -.03, dz), (dx * 2, -.5, dz + .1), .01, .01, 3, '#6a4426') for dx, dz in ((.05, .06), (-.12, -.05))]; m.at(); [m.tube((-1.6 + e * .2, y - .2, 0), (-1.6, y - .3, .9), .03, .03, 5, p['beam']) for e in (-1, 1)]
     if kind == 'tower':
         st.base(m, 2.2, 2.2); st.tower(m); st.door(m, 0, -1.02, .2, .7, 1.15)
     if kind == 'shop':
-        w = 3.4; [st.post(m, x, y, 1.75 if y < 0 else 2.15) for x in (-w / 2, w / 2) for y in (-.75, .75)]; m.box((0, -.55, .42), (w - .1, .55, .84), p['wood'], jit=.1); m.box((0, -.58, .88), (w + .1, .72, .08), shade(p['wood'], 1.25)); st.wall(m, 0, .85, 0, w, .16, 1.9)
+        w = 3.4; [st.post(m, x, y, 1.75 if y < 0 else 2.15) for x in (-w / 2, w / 2) for y in (-.75, .75)]; planks(m, (0, -.55, .42), (w - .1, .55, .84), p['wood'], 14, 'y'); planks(m, (0, -.58, .88), (w + .1, .72, .08), shade(p['wood'], 1.25), 4); PT = PAINT[z]; [painted(m, (i - 1) * 1.08, -.85, .43, 1.0, .62, PT[0], PT[1:]) for i in range(3)]; [m.box((-1.62 + i * 1.08, -.85, .42), (.09, .07, .84), p['beam']) for i in range(4)]; st.wall(m, 0, .85, 0, w, .16, 1.9); m.at(0, 1.02, 0, rz=math.pi); m.box((0, .03, 1.2), (3.2, .06, .84), p['beam']); [painted(m, (i - 1) * 1.04, -.02, 1.2, .98, .7, PT[0], PT[1:]) for i in range(3)]; m.at()  # the back is painted too: in some towns it is the side you see
         n = 8
-        for i in range(n): x = -w / 2 - .15 + (i + .5) * (w + .3) / n; m.extrude([(x - (w + .3) / n / 2, -1.25, 1.62), (x + (w + .3) / n / 2, -1.25, 1.62), (x + (w + .3) / n / 2, 1.0, 2.3), (x - (w + .3) / n / 2, 1.0, 2.3)], (0, 0, .07), p['acc'] if i % 2 else '#f6ecd4'); m.extrude([(x - (w + .3) / n / 2, -1.25, 1.66), (x + (w + .3) / n / 2, -1.25, 1.66), (x, -1.27, 1.4)], (0, .03, 0), p['acc'] if i % 2 else '#f6ecd4')
+        for i in range(n): x = -w / 2 - .15 + (i + .5) * (w + .3) / n; H = (w + .3) / n / 2; F = lambda t: (-1.25 + 2.25 * t, 1.62 + .68 * t - .11 * math.sin(t * math.pi) * (.6 + .4 * ((i * .618) % 1))); [m.extrude([(x - H, F(t)[0], F(t)[1]), (x + H, F(t)[0], F(t)[1]), (x + H, F(t + .2)[0], F(t + .2)[1]), (x - H, F(t + .2)[0], F(t + .2)[1])], (0, 0, .05), shade(p['acc'] if i % 2 else '#eadfc4', (.9, .98, 1.04, 1.0, .92)[round(t * 5)]), jit=.05) for t in (0, .2, .4, .6, .8)]; m.extrude([(x - (w + .3) / n / 2, -1.25, 1.66), (x + (w + .3) / n / 2, -1.25, 1.66), (x, -1.27, 1.4)], (0, .03, 0), p['acc'] if i % 2 else '#f6ecd4')
         for i, c in enumerate(('#d8443a', '#e8b83a', '#7ab84a', '#b86ad0')): crate(m, -1.2 + i * .8, -.6, .9, .5, shade(p['wood'], .9), c)
         [m.box((-.9 + i * .9, .72, 1.35), (.6, .2, .04), p['wood']) for i in range(3)]; [m.tube((-1.1 + i * .3, .7, 1.37), (-1.1 + i * .3, .7, 1.6), .07, .05, 6, c) for i, c in enumerate(('#5ab0d8', '#d86a8a', '#8ad06a', '#e8b83a', '#a87ae0', '#f0ead8', '#d8703a', '#5ad0b0'))]; crate(m, 2.0, -.5, 0, .55, p['wood'], '#e0903a'); st.lamp(m, -w / 2, -1.0, 1.35)
     if kind == 'homea':
         w, d, h = 2.8, 2.4, 1.35; st.wall(m, 0, 0, 0, w, d, h); st.roof(m, 0, 0, h, w, d, 1.25); y = -d / 2; st.door(m, .55, y, 0, .65, 1.05); st.win(m, -.6, y, .85); st.chimney(m, -.9, .5, 1.2, 1.35, .4); [m.blob((-1.2 + i * .3, y - .25, .12), .16, '#3a7a3a', ['#f0c84a', '#e06a8a', '#f4f0e8'][i % 3], sub=1, wob=.2) for i in range(4)]
     if kind == 'homeb':
-        old, st.along = st.along, 'y' if st.along == 'x' else 'x'; w, d, h = 2.3, 2.8, 1.55; st.wall(m, .35, 0, 0, w, d, h); st.roof(m, .35, 0, h, w, d, 1.3); st.along = old; st.wall(m, -1.25, .5, 0, 1.1, 1.6, 1.0); m.at(-1.3, .45, 1.12, ry=-.22); m.box((0, 0, 0), (1.45, 1.9, .1), mix(*p['roof'], .4)); m.at(); y = -d / 2; st.door(m, .35, y, 0, .65, 1.1); st.win(m, .35, y, 1.75, .4, .4); [m.tube((-1.3, -.55 + k * .001, .1 + i * .16), (-1.3, -.95, .1 + i * .16), .08, .08, 6, p['wood'], cap=shade(p['wood'], 1.4)) for i in range(3) for k in (0,)]
+        old, st.along = st.along, 'y' if st.along == 'x' else 'x'; w, d, h = 2.3, 2.8, 1.55; st.wall(m, .35, 0, 0, w, d, h); st.roof(m, .35, 0, h, w, d, 1.3); st.along = old; st.wall(m, -1.25, .5, 0, 1.1, 1.6, 1.0); m.at(-1.3, .45, 1.12, ry=-.22); slab(m, 1.45, 1.9, *(p['roof'] if z != 6 else ('#4c4654', '#e8f0f8')), odd=p['odd']); m.at(); y = -d / 2; st.door(m, .35, y, 0, .65, 1.1); st.win(m, .35, y, 1.75, .4, .4); [m.tube((-1.3, -.55 + k * .001, .1 + i * .16), (-1.3, -.95, .1 + i * .16), .08, .08, 6, p['wood'], cap=shade(p['wood'], 1.4)) for i in range(3) for k in (0,)]
     st.touch(m, kind); m.build(name, ao=1.0)

@@ -160,11 +160,11 @@ def make(root):
         mk(f'sword{z}', sw)
         def bw(m):
             wc = [0, WOODC[1], WOODC[1], WOODC[2], WOODC[3], WOODC[4], WOODC[5], WOODC[6], '#ffd860'][z]; H = .42 + .03 * z; k = [0, .15, .15, .22, .12, .24, .2, .26, .28][z]; m.mat = METAL if z == 8 else VCOL
-            m.limb([(0, .06 if z in (3, 5, 7, 8) else 0, -H), (0, -k * .6, -H * .82), (0, -k * .55, -H * .35), (0, 0, 0)][:3] + [(0, -.02, 0)] + [(0, -k * .55, H * .35), (0, -k * .6, H * .82), (0, .06 if z in (3, 5, 7, 8) else 0, H)], [.01, .02, .028, .032, .028, .02, .01], 5, wc); m.mat = VCOL; e_ = .05 if z in (3, 5, 7, 8) else 0; m.limb([(0, e_, -H), (0, .1, 0), (0, e_, H)], .006, 3, '#ffffff' if z != 8 else '#fff4c0'); m.limb([(0, -.02, -.07), (0, -.02, .07)], .04, 6, h)
+            m.limb([(0, .06 if z in (3, 5, 7, 8) else 0, -H), (0, -k * .6, -H * .82), (0, -k * .55, -H * .35), (0, 0, 0)][:3] + [(0, -.02, 0)] + [(0, -k * .55, H * .35), (0, -k * .6, H * .82), (0, .06 if z in (3, 5, 7, 8) else 0, H)], [.01, .02, .028, .032, .028, .02, .01], 5, wc); m.mat = VCOL; e_ = .05 if z in (3, 5, 7, 8) else 0; m.limb([(0, -.02, -.07), (0, -.02, .07)], .04, 6, h)
             if z in (4, 5, 7): m.mat = METAL; [m.limb([(0, -k * .58, s * H * .6), (0, -k * .6, s * H * .68)], .034, 6, BAR[z]) for s in (-1, 1)]; m.mat = VCOL
             if z in (6, 7): [m.leaf((0, -k * .5, s * H * .8), -1.57, .16, .04, CRIT[z][0], .3 * s, .2, 2, tip=CRIT[z][1]) for s in (-1, 1)]
             if z == 8: [m.orb((0, -k * .6, s * H * .8), .035, '#fff0a0') for s in (-1, 1)]
-        mk(f'bow{z}', bw)
+        mk(f'bow{z}', bw); e_ = .05 if z in (3, 5, 7, 8) else 0; H = .42 + .03 * z; m = Mesh(3); m.limb([(0, e_, -H), (0, .1, 0), (0, e_, H)], .006, 3, '#ffffff' if z != 8 else '#fff4c0'); m.build(f'i_bow{z}_string', bpy.data.objects[f'i_bow{z}'], ao=.25, ground=False) # its own part: the game draws it back
         def sf(m):
             wc = [0, WOODC[1], WOODC[1], WOODC[2], WOODC[3], '#8a8a98', WOODC[5], WOODC[6], '#ffe8a0'][z]; gc = [0, ESS[1], GEM_[1], '#e0ecff', GEM_[3], GEM_[4], GEM_[5], GEM_[6], '#fff0a0'][z]; m.mat = METAL if z == 8 else VCOL; m.limb([(0, 0, -.55), (.02, 0, -.1), (-.02, 0, .35), (0, 0, .62)], [.018, .026, .026, .03], 6, wc, jit=.1); m.mat = VCOL
             if z == 1: m.limb([(0, 0, .6), (.1, 0, .7), (.12, 0, .86), (0, 0, .9), (-.05, 0, .8)], [.03, .028, .022, .018, .008], 5, wc); m.orb((.03, 0, .78), .05, gc)

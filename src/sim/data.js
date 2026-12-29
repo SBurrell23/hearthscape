@@ -14,7 +14,7 @@ export const SKILLS = {
   fishing: { name: 'Fishing', icon: 'fish1', color: '#5ab8e8', blurb: 'Catch supper in ponds, bogs and holes in the ice.' },
   foraging: { name: 'Foraging', icon: 'crop1', color: '#8ad06a', blurb: 'Gather fibres, herbs and things to eat.' },
   hunting: { name: 'Hunting', icon: 'crit1', color: '#d8b04a', blurb: 'Snare birds and beasts for feathers and quills.' },
-  thieving: { name: 'Thieving', icon: 'badge', color: '#b09ad0', blurb: "Lift coins from the King's men, stalls and strongboxes. Get caught and it stings." },
+  thieving: { name: 'Thieving', icon: 'badge', color: '#b09ad0', blurb: "Lift coins from the King's men, stalls and strongboxes. Stop the dial on the gold, or get caught." },
   cooking: { name: 'Cooking', icon: 'dish1', color: '#f0a04a', blurb: 'Turn catches and crops into meals that heal.' },
   smithing: { name: 'Smithing', icon: 'bar2', color: '#f0784a', blurb: 'Smelt bars; forge swords, helms and tools.' },
   crafting: { name: 'Crafting', icon: 'rope', color: '#d88ab8', blurb: 'Armour, cloaks, amulets and goods to sell.' },
@@ -78,7 +78,7 @@ export const POWER = [2, 3.2, 5, 7.5, 10.5, 14, 18, 23, 29], ARMOUR = [0, 5, 10,
 const gear = (id, name, slot, tier, more) => item(id, name, 'gear', Math.min(7, Math.max(1, tier)), Math.round(VAL[tier] * 8), { slot, tier, ...more })
 Z.forEach((t) => {
   gear('hatchet' + t, `${TIER[t]} hatchet`, 'hatchet', t); gear('pick' + t, `${TIER[t]} pickaxe`, 'pick', t)
-  gear('body' + t, `${SUIT[t]} armour`, 'body', t, { armour: Math.round(ARMOUR[t] * 0.55), model: 's' + t }); gear('helm' + t, `${HELM[t]} helm`, 'helm', t, { armour: Math.round(ARMOUR[t] * 0.3), model: 'h' + t }); gear('cloak' + t, `${CLOAK[t]} cloak`, 'cloak', t, { armour: Math.round(ARMOUR[t] * 0.15), sneak: t * 0.015, model: 'k' + t, note: `${Math.round(t * 1.5)}% better odds when thieving` })
+  gear('body' + t, `${SUIT[t]} armour`, 'body', t, { armour: Math.round(ARMOUR[t] * 0.55), model: 's' + t }); gear('helm' + t, `${HELM[t]} helm`, 'helm', t, { armour: Math.round(ARMOUR[t] * 0.3), model: 'h' + t }); gear('cloak' + t, `${CLOAK[t]} cloak`, 'cloak', t, { armour: Math.round(ARMOUR[t] * 0.15), sneak: t * 0.015, model: 'k' + t, note: 'A wider mark to hit when thieving' })
   gear('amulet' + t, `${N.gem[t - 1]} amulet`, 'amulet', t, { boost: 0.02 + t * 0.015, note: `${Math.round(2 + t * 1.5)}% more damage` })
 })
 for (let t = 1; t < 9; t++) {
@@ -97,7 +97,7 @@ export const GATHER = {
   fib: { skill: 'foraging', tool: 'sickle', add: 0, xp: 0.9, hits: 4, verb: 'Pick', anim: 'pick', need: () => 0 }, crop: { skill: 'foraging', tool: 'sickle', add: 2, xp: 1.05, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 },
   herb: { skill: 'foraging', tool: 'sickle', add: 1, xp: 1, hits: 3, verb: 'Pick', anim: 'pick', need: () => 0 }, fish: { skill: 'fishing', tool: 'rod', add: 0, xp: 1.15, hits: 9, verb: 'Fish', anim: 'fish', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) },
   crit: { skill: 'hunting', tool: 'snare', add: 1, xp: 1.35, hits: 3, verb: 'Snare', anim: 'snare', need: (z) => (z < 3 ? 1 : z < 5 ? 3 : 5) }, ess: { skill: 'runecraft', tool: null, add: 0, xp: 1, hits: 6, verb: 'Draw from', anim: 'scan', need: () => 0 },
-  folk: { skill: 'thieving', tool: null, add: 0, xp: 1.25, hits: 5, verb: 'Pickpocket', anim: 'steal', need: () => 0 }, stall: { skill: 'thieving', tool: null, add: 3, xp: 1.7, hits: 2, verb: 'Steal from', anim: 'steal', need: () => 0 },
+  folk: { skill: 'thieving', tool: null, add: 0, xp: 2.4, hits: 3, verb: 'Pickpocket', anim: 'steal', need: () => 0 }, stall: { skill: 'thieving', tool: null, add: 3, xp: 3.3, hits: 2, verb: 'Steal from', anim: 'steal', need: () => 0 },
 }
 export const FOLK = ['', 'Tax clerk', 'Crown envoy', 'Crown smuggler', 'Toll officer', 'Crown merchant', 'Quartermaster', 'Court noble'], STALL = ['', 'Tithe cart', 'Crown silk crates', 'Seized barrels', 'Gem inspector table', 'Spice tax chest', 'Impounded furs', 'Royal larder']
 export const NODES = {}
@@ -159,7 +159,7 @@ rec('sword8', 7, 'forge', 'smithing', 38, { bar7: 4, gem7: 2, sigil: 1 }, 7); re
 rec('key1', 1, 'bench', 'crafting', 5, { boss1: 1, trink1: 1, rope: 2 }, 6, { key: true }); rec('key2', 2, 'forge', 'smithing', 11, { boss2: 1, bar2: 3, moonsilk: 2 }, 7, { key: true }); rec('key3', 3, 'still', 'alchemy', 16, { boss3: 1, tar: 3, wood3: 6, rope: 3 }, 8, { key: true })
 rec('key4', 4, 'forge', 'smithing', 23, { boss4: 1, cog: 3, bar4: 3, gem4: 2 }, 8, { key: true }); rec('key5', 5, 'altar', 'runecraft', 29, { boss5: 1, sunoil: 3, rune5: 20, bar5: 2 }, 8, { key: true }); rec('key6', 6, 'forge', 'smithing', 34, { boss6: 1, bar6: 4, ward: 1, odd6: 4 }, 9, { key: true })
 /** Things done at a town's hearth: lighting it (opens its portal) and the oath its people swear to you. */
-const HGOLD = [0, 0, 60, 160, 320, 560, 900, 1400], OGOLD = [0, 60, 180, 420, 760, 1250, 2000, 2900]
+const HGOLD = [0, 0, 35, 90, 180, 310, 500, 780], OGOLD = [0, 35, 100, 230, 420, 690, 1100, 1600]
 Z.forEach((z) => rec('hearth' + z, z, 'hearth', 'woodcutting', z === 1 ? 2 : BASE[z] - 1, z === 1 ? { wood1: 6, flint: 2 } : { ['wood' + (z - 1)]: 8, ['rune' + (z - 1)]: 6, gold: HGOLD[z] }, 5, { build: 'hearth' }))
 export const OATHS = ['', 'The Harvest Oath', 'The Moon Oath', 'The Mud Oath', 'The Anvil Oath', 'The Sun Oath', 'The Winter Oath', 'The Last Oath']
 const oath = (z, skill, level, cost) => rec('oath' + z, z, 'hearth', skill, level, { ...cost, gold: OGOLD[z] }, 12, { build: 'oath' })

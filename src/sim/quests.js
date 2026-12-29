@@ -95,7 +95,7 @@ export const STORY = [
   S('rowena', 7, 'The captain', 'Find Captain Rowena Ash, who used to guard the King.', { talk: 'n7' }),
   S('ember', 7, 'Embersteel', 'Smelt five bars of embersteel, the metal the crown is made of.', { item: 'bar7', n: 5 }, { smithing: 37, mining: 38 }),
   S('sigils', 7, 'The shape of morning', 'Carve three dawn sigils.', { item: 'sigil', n: 3 }, { runecraft: 38 }),
-  S('board7', 7, 'What is left', 'Finish two quests for whoever is left in Lastlight.', { tasks: 7, n: 2 }, { foraging: 36, thieving: 36 }),
+  S('board7', 7, 'What is left', 'Finish two quests for whoever is left in Lastlight.', { tasks: 7, n: 2 }, { foraging: 36, thieving: 34 }),
   S('guards', 7, 'The Kingsguard', 'Rowena trained them. She asks you to be quick. Defeat eight.', { kill: 'm7c', n: 8 }, { cooking: 38 }),
   S('oath7', 7, 'The Last Oath', 'His own people swear against him. All seven nations stand with you.', { oath: 7 }, { runecraft: 39 }),
   S('dawn', 7, 'A weapon called Dawn', 'Make a Dawn weapon: blade, bow or staff. The King changes his ward as he bleeds, so keep the others close.', { dawn: 1 }, { smithing: 38 }),

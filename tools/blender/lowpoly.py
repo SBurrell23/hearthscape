@@ -278,14 +278,14 @@ class Mesh:
 
     def build(self, name, parent=None, loc=(0, 0, 0), ao=.9, ground=True):
         me = bpy.data.meshes.new(name)
-        me.from_pydata(self.v, [], self.f)
+        me.from_pydata([[round(k * 512) / 512 for k in v] for v in self.v], [], self.f)  # a 2 mm grid packs far smaller
         for m in materials():
             me.materials.append(m)
         me.polygons.foreach_set('material_index', self.mi)
         attr = me.color_attributes.new(name='Col', type='BYTE_COLOR', domain='CORNER')
         flat = []
         for c in self.bake_ao(ao, ground):
-            flat += [min(1, c.x), min(1, c.y), min(1, c.z), 1]
+            flat += [round(min(1, max(0, k)) ** .5 * 63) ** 2 / 3969 for k in c] + [1]
         attr.data.foreach_set('color', flat)
         me.update()
         ob = bpy.data.objects.new(name, me)

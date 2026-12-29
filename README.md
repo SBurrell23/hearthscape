@@ -8,7 +8,7 @@ A single-player, isometric adventure for the browser. Seven hearths once kept se
 - Sixteen skills. Click one to see everything it can make, now and later
 - Swords, bows and staves. Every enemy fears one and shrugs off another
 - An 81-step story of four to five hours, plus 42 quests from the people you meet
-- Traders, inns, strongboxes with locks to pick, and pockets worth picking
+- Traders, inns, strongboxes with locks to pick, and pockets worth picking if your hand is steady
 - Portals between every hearth you light
 
 ## Controls

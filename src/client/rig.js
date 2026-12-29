@@ -22,7 +22,7 @@ export class Rig {
     if (this.heldId === id) return; this.heldId = id; this.held?.removeFromParent(); this.shaft?.removeFromParent(); this.held = this.shaft = null; if (!id || !this.j.foreR) return
     const o = spawn('i_' + id), bow = id.startsWith('bow'); this.upright = bow ? 'bow' : id.startsWith('staff') ? 'staff' : null
     o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|sword|sickle)/.test(id) ? -Math.PI / 2 : 0, 0) /* heads and edges face the way the arm swings */
-    this.j[bow ? 'foreL' : 'foreR'].add(o); this.held = o; this.grip = o.quaternion.clone(); this.wrist = 0; if (bow) { this.shaft = arrow('#d8c8a0'); this.shaft.position.set(0, -0.3, 0.03); this.j.foreR.add(this.shaft) }
+    this.j[bow ? 'foreL' : 'foreR'].add(o); this.held = o; this.grip = o.quaternion.clone(); this.wrist = 0; if (bow) { this.shaft = arrow('#d8c8a0'); o.add(this.shaft); this.cords = [0, 1].map(() => { const c = new THREE.Mesh((cordG ??= new THREE.CylinderGeometry(0.006, 0.006, 1, 4).translate(0, 0.5, 0)), (cordM ??= new THREE.MeshBasicMaterial({ color: '#f4ecd8' }))); o.add(c); return c }); const s = o.getObjectByName(o.name + '_string'); if (s) s.visible = false; const H = 0.42 + 0.03 * +id.slice(3), z = [3, 5, 7, 8].includes(+id.slice(3)) ? -0.05 : 0; this.nocks = [new THREE.Vector3(0, H, z), new THREE.Vector3(0, -H, z)] }
   }
   cloak(model) { if (this.cloakId === model) return; this.cloakId = model; this.cape?.removeFromParent(); this.cape = null; if (model && this.j.torso) { this.cape = spawn(model); this.j.torso.add(this.cape) } }
   /** What is being eaten, in the left hand: it shrinks with each of two bites and is gone before the hand comes down. */
@@ -40,18 +40,30 @@ export class Rig {
     for (const { p, l } of this.cloth) { for (let i = 0; i < l.length; i++) { const [x, y, d, r] = l[i], s = -y - 0.02, a = L(s) * (0.5 + 0.5 * seg(x, -0.16, 0)), b = R(s) * (0.5 + 0.5 * seg(-x, -0.16, 0)), room = 0.1 * Math.min(1, Math.max(0, s) * 6), e = Math.max(r, (d > 0 ? Math.max(a, b) * 1.38 : -Math.min(a, b) * 1.6) + room); p.setZ(i, (r ? (d * e) / r : d) * z) } p.needsUpdate = true }
   }
   helm(model) { if (this.helmId === model) return; this.helmId = model; this.hat?.removeFromParent(); this.hat = null; const h = this.j.head; h.material.visible = true; if (model) { this.hat = spawn(model); h.add(this.hat) } }
+  /** Bends one arm so its hand lands on a spot in the figure's own space, elbow towards `pole`. */
+  grab(side, hand, pole, k) {
+    const a = this.j['arm' + side], f = this.j['fore' + side], S = this.size, top = this.root; top.updateWorldMatrix(true, true); const m = top.matrixWorld, T = V0.copy(hand).multiplyScalar(S).applyMatrix4(m), O = a.getWorldPosition(V1), w = f.getWorldPosition(V2).distanceTo(O), l = HAND * f.getWorldScale(V3).x, D = V3.copy(T).sub(O), d = Math.max(0.05, Math.min(D.length(), (w + l) * 0.995)); D.normalize()
+    const P = V4.copy(pole).transformDirection(m); P.addScaledVector(D, -P.dot(D)).normalize(); const c = Math.max(-1, Math.min(1, (w * w + d * d - l * l) / (2 * w * d))), E1 = D.clone().multiplyScalar(c * w).addScaledVector(P, Math.sqrt(1 - c * c) * w), F = D.clone().multiplyScalar(d).sub(E1).normalize()
+    const qa = new THREE.Quaternion().setFromUnitVectors(V2.copy(f.position).normalize(), E1.normalize()), pa = a.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), base = top.getWorldQuaternion(new THREE.Quaternion()); a.quaternion.slerp(pa.multiply(qa), k); a.updateWorldMatrix(true, true)
+    const qf = new THREE.Quaternion().setFromUnitVectors(DOWN, F), pf = a.getWorldQuaternion(base).invert(); f.quaternion.slerp(pf.multiply(qf), k)
+  }
+  /** Strings the bow, straight or drawn back to the right hand, and lays the arrow from there across the grip. */
+  string(pull, loaded) {
+    const o = this.held; o.updateWorldMatrix(true, false); const p = V0.copy(this.nocks[0]).setY(0); if (pull > 0) { const h = this.j.foreR; h.updateWorldMatrix(true, false); p.lerp(o.worldToLocal(V1.set(0, -HAND, 0.03).applyMatrix4(h.matrixWorld)), pull) } else p.z -= 0.1 - Math.min(0.1, this.since('swing') * 0.5) + Math.sin(this.since('swing') * 90) * 0.03 * Math.max(0, 1 - this.since('swing') * 4)
+    this.cords.forEach((c, i) => { const n = this.nocks[i], d = V2.copy(p).sub(n); c.position.copy(n); c.scale.set(1, d.length(), 1); c.quaternion.setFromUnitVectors(UP, d.normalize()) }); this.shaft.visible = loaded; if (loaded) { const d = V2.set(0.02, 0.05, 0.06).sub(p), most = Math.max(0.05, d.z) * 0.14; d.y = Math.max(-most, Math.min(most, d.y)); d.x = Math.max(-most, Math.min(most, d.x)); d.z = Math.max(0.05, d.z); d.normalize() /* square to the bow, even as the hand comes up */; this.shaft.position.copy(p).addScaledVector(d, 0.4); this.shaft.scale.z = 1.28; this.shaft.quaternion.setFromUnitVectors(V3.set(0, 0, 1), d) }
+  }
   set(p, x = 0, y = 0, z = 0, k = 1) { const o = this.j[p]; if (!o) return; this.k.add(p); Q.setFromEuler(E.set(x, y, z)); o.quaternion.slerp(Q, k) }
   /** s: { moving, mode, t (0-1 through a work swing), speed } */
   update(dt, s) {
     const j = this.j, k = Math.min(1, dt * 14), T = performance.now() / 1000; this.walk += ((s.moving ? 1 : 0) - this.walk) * Math.min(1, dt * 10); const w = this.walk; this.phase += dt * (s.moving ? (s.speed ?? 1) * (this.cloth ? 12 : 10.5) : 2); const ph = this.phase, sw = Math.sin(ph) * w, idle = Math.sin(T * 1.8 + this.phase * 0) * (1 - w); this.k.clear()
     if (this.flash > 0) { this.flash -= dt; const v = Math.max(0, this.flash * 4); for (const m of this.mats.values()) if (m.emissive) { m.emissive.setRGB(1, 0.25, 0.2); m.emissiveIntensity = v } }
-    let hy = 0
+    let hy = 0, bow = null
     if (this.kind === 'human') {
       // every pose sets joint targets; the hips then drop just far enough to keep the lower foot on the ground
       const m = s.mode, t = s.t ?? 0, c = Math.cos(ph), i = 1 - w, br = Math.sin(T * 1.7), sway = Math.sin(T * 0.62) * i, turn = Math.max(-1, Math.min(1, s.turn ?? 0)), push = (s.moving ? 1 : 0) - w
       let lL = -0.14 * w - sw * 0.82, lR = -0.14 * w + sw * 0.82, kL = 0.12 + w * (0.2 + 1.25 * Math.max(0, Math.cos(ph + 0.35))), kR = 0.12 + w * (0.2 + 1.25 * Math.max(0, -Math.cos(ph + 0.35))), wide = 0.05 * i, lift0 = Math.abs(sw) * 0.05
       if (this.cloth) { lL *= 0.62; lR *= 0.62; kL = 0.12 + (kL - 0.12) * 0.5; kR = 0.12 + (kR - 0.12) * 0.5 } // short steps in a long skirt
-      let flat = 1 - 0.4 * w, wrist = 0, fwd = 0, quick = 1
+      let flat = 1 - 0.4 * w, side = 0, wrist = 0, fwd = 0, quick = 1
       lL -= 0.06 * i - sway * 0.05; lR -= 0.06 * i + sway * 0.05; kL += Math.max(0, -sway) * 0.16; kR += Math.max(0, sway) * 0.16
       let tx = 0.17 * w + push * 0.22 + br * 0.018 * i + 0.03, ty = sw * 0.24, tz = -turn * 0.2 * w - c * 0.05 * w + sway * 0.05, hip = [0.03 * w, -sw * 0.16, c * 0.06 * w - sway * 0.06], hx = -tx * 0.7, hY = -ty * 0.8 + turn * 0.45, hz = -tz * 0.6, slide = sway * 0.035
       let aL = [sw * 0.85 + 0.05 * i, 0, 0.12 + br * 0.02 * i], aR = [-sw * 0.85 + 0.05 * i, 0, -0.12 - br * 0.02 * i], fL = -0.38 * i - w * (1.05 - sw * 0.4) + br * 0.04 * i, fR = -0.38 * i - w * (1.05 + sw * 0.4) - br * 0.04 * i
@@ -74,7 +86,12 @@ export class Rig {
         if (m === 'craft') { const q = Math.sin(T * 7.5), e = Math.sin(T * 1.3); stance(0.2, 0.22); aR = [-1.0 + q * 0.32, 0, 0.18]; fR = -0.75 - q * 0.3; aL = [-0.95 - q * 0.1, 0, -0.18]; fL = -0.8 + e * 0.15; tx = 0.28 + q * 0.025; ty = -0.08 + e * 0.14; tz = e * 0.05; hx = 0.18; hY = -e * 0.12 }
         if (m === 'steal') { const q = seg(t, 0.45, 0.75) - seg(t, 0.82, 0.97), l = Math.sin(T * 2.4); stance(0.55, 0.6); tx = 0.42 + q * 0.12; ty = -0.25 - q * 0.3; hip = [0, ty * 0.3, 0]; aR = [-0.75 - q * 0.75, 0, 0.1]; fR = -1.0 + q * 0.75; aL = [-0.4, 0, 0.25]; fL = -1.3; hx = -0.35; hY = -ty + l * 0.4 * (1 - q) }
         if (m === 'stun') { const l = Math.sin(T * 3), q = Math.cos(T * 3); lL = -0.1; lR = 0.05; kL = 0.35 + l * 0.1; kR = 0.3 - l * 0.1; wide = 0.12; tx = 0.22 + q * 0.08; tz = l * 0.14; hx = 0.4 + q * 0.15; hz = l * 0.25; hY = q * 0.2; aL = [0.15 + l * 0.12, 0, 0.2]; aR = [0.15 - l * 0.12, 0, -0.2]; fL = fR = -0.2 }
-        if (m === 'fight' && s.style === 'ranging') { const a = this.since('swing'), off = a < 0.3 ? 1 - a / 0.3 : 0, d = off ? 0 : seg(t, 0.25, 0.75); stance(0.25, 0.3); ty = -0.95; hip = [0, -0.45, 0]; tx = 0.02 - off * 0.05; aL = [-1.5, 0.95, 0]; fL = -0.04; aR = [-1.42, mix(0.75, -0.35, d), 0]; fR = mix(-0.5, -2.0, d) + off * 0.4; hY = 0.9; hx = 0; if (this.shaft) this.shaft.visible = !off && t > 0.15 }
+        // Side on to the target, feet well apart. A new arrow comes up from the hip, onto the string, and back to the jaw.
+        if (m === 'fight' && s.style === 'ranging') {
+          const a = this.since('swing'), off = a < 0.34 ? 1 - seg(a, 0.12, 0.34) : 0, q = off ? 0 : t, get = seg(q, 0.1, 0.24) - seg(q, 0.27, 0.42), nock = seg(q, 0.27, 0.42), d = seg(q, 0.46, 0.76), hold = d * Math.sin(T * 9) * 0.004
+          side = 1; wide = 0.27; lL = lR = 0.02; kL = 0.1; kR = 0.12; lift0 = -0.028; ty = -1.22 + 0.1 * (1 - d); hip = [0, -1.12, 0]; tx = 0; tz = -0.05 * d + 0.03 * off; hY = 1.12; hx = 0.03; hz = 0; slide = -0.02 * d
+          bow = { nock, d, off, L: V5.set(0.0 + hold, 1.33 - 0.1 * get + hold, 0.62 - 0.05 * get), R: off ? V6.set(-0.22, 1.36, -0.3) : V6.set(mix(-0.08, -0.3, get), mix(1.31 + hold, 0.95, get), mix(mix(0.42, 0.02, d), -0.12, get)) }; if (q < 0.1 && !off) bow.R.set(-0.16, 1.2, 0.3)
+        }
         else if (m === 'fight' && s.style === 'magic') { const a = this.since('swing'), c = a < 0.5 ? Math.sin(Math.min(1, a / 0.4) * Math.PI) : 0, ch = seg(t, 0.4, 0.9) * (1 - c); stance(0.3 + c * 0.2, 0.35); tx = 0.08 + c * 0.2 - ch * 0.1; ty = -0.25 + c * 0.5; hip = [0, ty * 0.3, 0]; aR = [-0.85 - ch * 1.0 - c * 0.75, 0, 0.1]; fR = -0.9 + ch * 0.4 + c * 0.8; aL = [-0.7 - ch * 0.6 - c * 0.5, 0, 0.35 * ch]; fL = -0.9 + c * 0.6; hY = -ty * 0.7; this.lean = c * 1.0 - ch * 0.25 }
         else if (m === 'fight') {
           // guard, cock the blade over the shoulder, cut down across the body, and come back to guard
@@ -97,15 +114,14 @@ export class Rig {
       const e = s.eat ?? null, up2 = e === null ? 0 : seg(e, 0, 0.24) - seg(e, 0.78, 1), nod = e === null ? 0 : up2 * Math.sin(Math.max(0, Math.min(1, (e - 0.26) / 0.5)) * Math.PI * 4)
       if (up2 > 0) { aL = [mix(aL[0], -1.35 + nod * 0.05, up2), mix(aL[1], -0.60, up2), mix(aL[2], 0.10, up2)]; fL = mix(fL, -1.85, up2); hx = mix(hx, s.sip ? -0.3 : 0.12 + nod * 0.09, up2); hY = mix(hY, 0.12, up2) }
       const soft = k * 0.6 // hands and head trail the body a little
-      this.set('hips', ...hip, k); this.set('legL', lL - hip[0], -hip[1], wide - hip[2], k); this.set('legR', lR - hip[0], -hip[1], -wide - hip[2], k); this.set('shinL', kL, 0, 0, k); this.set('shinR', kR, 0, 0, k)
+      this.set('hips', ...hip, k); this.set('legL', lL - hip[0], -hip[1] * (1 - side), wide - hip[2], k); this.set('legR', lR - hip[0], -hip[1] * (1 - side), -wide - hip[2], k); this.set('shinL', kL, 0, 0, k); this.set('shinR', kR, 0, 0, k)
       const sole = (l, n) => Math.max(-0.95, Math.min(0.6, -(l + n) * (s.moving ? mix(flat, 0.35, seg(n, 0.4, 1.1)) : 1))); this.set('footL', sole(lL, kL), 0, hip[2] - wide, k); this.set('footR', sole(lR, kR), 0, hip[2] + wide, k); if (this.cloth) this.drape(lL - hip[0], kL, lR - hip[0], kR, k)
       this.body.position.z += (fwd * this.size - this.body.position.z) * Math.min(1, k * quick)
-      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], Math.min(1, k * quick)); this.set('head', hx, hY, hz, soft); this.set('armL', ...aL, k); this.set('armR', ...aR, Math.min(1, k * quick)); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' || m === 'snare' ? Math.min(1, k * quick) : soft)
+      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], Math.min(1, k * quick)); this.set('head', hx, hY, hz, soft); if (bow) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('L', bow.L, V7.set(0.5, -1, 0), Math.min(1, k * 1.5)); this.grab('R', bow.R, V7.set(-0.55, 0.12, -1), Math.min(1, k * 1.8)) } else { this.set('armL', ...aL, k); this.set('armR', ...aR, Math.min(1, k * quick)); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' || m === 'snare' ? Math.min(1, k * quick) : soft) }
       if (this.held && !this.upright) { this.wrist += (wrist - this.wrist) * Math.min(1, k * quick); this.held.quaternion.setFromEuler(E.set(this.wrist, 0, 0)).multiply(this.grip) }
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide * this.size - j.hips.position.x) * k
       // bows and staves stay upright whatever the arm is doing
-      if (this.shaft && !(m === 'fight' && !s.moving)) this.shaft.visible = false
-      if (this.held && this.upright) { this.root.updateMatrixWorld(true); this.held.parent.getWorldQuaternion(Q2).invert(); this.root.getWorldQuaternion(Q); const aim = m === 'fight' && !s.moving, tilt = this.upright === 'bow' ? (aim ? 0 : 0.35) : 0.1 + (this.lean ?? 0) + 0.12 * w; Q2.multiply(Q).multiply(Q.setFromEuler(E.set(tilt, 0, this.upright === 'bow' && !aim ? 0.5 : 0))); this.held.quaternion.slerp(Q2, Math.min(1, dt * 20)) } this.lean = 0
+      if (this.held && this.upright) { this.root.updateMatrixWorld(true); this.held.parent.getWorldQuaternion(Q2).invert(); this.root.getWorldQuaternion(Q); const aim = m === 'fight' && !s.moving, tilt = this.upright === 'bow' ? (aim ? 0 : 0.35) : 0.1 + (this.lean ?? 0) + 0.12 * w; Q2.multiply(Q).multiply(Q.setFromEuler(E.set(tilt, 0, this.upright === 'bow' && !aim ? 0.5 : 0))); this.held.quaternion.slerp(Q2, Math.min(1, dt * 20)); if (this.shaft) this.string(bow && !bow.off && bow.nock > 0.6 ? seg(bow.nock, 0.6, 1) : 0, !!bow && !bow.off && bow.nock > 0.88) } this.lean = 0
       if (this.cape) { const f = 1 + 0.35 * w + Math.sin(T * 5 + ph) * 0.12 * w; this.cape.scale.z += (f - this.cape.scale.z) * k }
     } else {
       const b = this.since('bite'), lunge = b < 0.45 ? Math.sin((b / 0.45) * Math.PI) : 0, wind = s.wind ? 1 : 0
@@ -119,7 +135,8 @@ export class Rig {
   }
   dispose() { this.root.removeFromParent(); for (const m of this.mats.values()) m.dispose() }
 }
-let shaftG, tipG, wood, iron
+let shaftG, tipG, wood, iron, cordG, cordM
+const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), HAND = 0.29, V5 = new THREE.Vector3(), V6 = new THREE.Vector3(), V7 = new THREE.Vector3()
 /** A single arrow lying along +Z, for bows and for the air. */
 export function arrow(tip = '#c8ccd8') {
   shaftG ??= new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4).rotateX(Math.PI / 2); tipG ??= new THREE.ConeGeometry(0.035, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.36); wood ??= new THREE.MeshBasicMaterial({ color: '#c8a878' }); iron ??= {}

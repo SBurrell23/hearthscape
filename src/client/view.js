@@ -1,3 +1,4 @@
+import { workshop } from './works.js'
 import * as THREE from 'three'
 import { spawn, partsOf, shared, sizeOf, has } from './assets.js'
 import { terrainChunk, waterChunk, waterLight, CHUNK, LOOK } from './terrain.js'
@@ -16,15 +17,15 @@ function portal() {
   const well = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.94), new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, transparent: true, depthWrite: false, vertexShader: vs, fragmentShader: `uniform float t, k; uniform vec3 a, b; varying vec2 q;
     void main(){ float r = length(q), an = atan(q.y, q.x); if (r > 1.) discard; float tw = an + 3.4 * (1. - r) + t * .9;
       float s1 = pow(.5 + .5 * sin(tw * 3. + sin(r * 9. - t * 2.2) * .7), 2.2), s2 = pow(.5 + .5 * sin(tw * 5. - t * 1.7 + r * 11.), 5.), rim = smoothstep(.72, .98, r), core = exp(-r * r * 7.) * (.85 + .15 * sin(t * 3.1));
-      vec3 c = mix(a * .35, a, s1) + b * (s2 * .55 * (1. - r * .4) + rim * .75) + vec3(1.) * (core * .9 + s1 * s2 * .5); gl_FragColor = vec4(c, (1. - smoothstep(.95, 1., r)) * k * .96); }` })); well.position.y = 1.13; well.renderOrder = 1
+      vec3 c = mix(a * .3, a * .8, s1) + b * (s2 * .34 * (1. - r * .4) + rim * .32) + b * core * .4; gl_FragColor = vec4(c * .86, (1. - smoothstep(.95, 1., r)) * k * .94); }` })); well.position.y = 1.13; well.renderOrder = 1
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 4, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.3, 'rgba(255,255,255,.34)'); gr.addColorStop(0.65, 'rgba(255,255,255,.09)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const map = new THREE.CanvasTexture(c)
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map, ...add, opacity: 0.6 })); halo.position.y = 1.2; halo.renderOrder = 3
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, ...add, opacity: 0.6 })); pool.position.set(0, 0.2, 0.5); pool.renderOrder = 2
-  const n = 44, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); const motes = new THREE.Points(geo, new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, map, vertexColors: true, ...add })); motes.frustumCulled = false; motes.renderOrder = 4
+  const n = 14, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); const motes = new THREE.Points(geo, new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, map, vertexColors: true, ...add })); motes.frustumCulled = false; motes.renderOrder = 4
   const seed = Array.from({ length: n }, (_, i) => ({ a: i * 2.4, o: Math.random(), v: 0.16 + Math.random() * 0.2, r: 1.1 + Math.random() * 1.1, z: Math.random() * 2 - 0.7, y: Math.random() }))
   const light = new THREE.PointLight('#8ab4ff', 0, 9, 1.5); light.position.set(0, 1.3, 1.1); g.add(well, halo, pool, motes, light)
   return { g, light, tint(z) { u.a.value.set('#3a48ff').lerp(C(z), 0.22); u.b.value.set('#9ae0ff').lerp(C(z), 0.3); halo.material.color.set('#5a7cff').lerp(C(z), 0.25); pool.material.color.copy(halo.material.color); light.color.set('#7aa4ff').lerp(C(z), 0.2) }, update(t, dt, night, close) {
-    const beat = 1 + 0.09 * Math.sin(t * 1.9) + 0.04 * Math.sin(t * 5.3); u.t.value = t * (1 + 0); halo.scale.setScalar((4.3 + close * 0.8) * beat); halo.material.opacity = (0.42 + 0.2 * night + close * 0.12) * beat; pool.material.opacity = (0.36 + 0.06 * night) * beat; light.intensity = (6 + 3 * night) * beat
+    const beat = 1 + 0.09 * Math.sin(t * 1.9) + 0.04 * Math.sin(t * 5.3); u.t.value = t * (1 + 0); halo.scale.setScalar((3.1 + close * 0.3) * beat); halo.material.opacity = (0.13 + 0.08 * night + close * 0.04) * beat; pool.material.opacity = (0.12 + 0.05 * night) * beat; light.intensity = (1.6 + 1.6 * night) * beat
     seed.forEach((m, i) => { const q = (t * m.v + m.o) % 1, r = m.r * (1 - q) ** 1.3 + 0.05, a = m.a + q * 5, f = Math.sin(q * Math.PI); pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = 1.13 + Math.sin(a) * r * 1.05 * (0.4 + 0.6 * q) - (1 - q) * 0.55 * m.y; pos[i * 3 + 2] = m.z * (1 - q) + 0.05; const c = i % 3 ? u.b.value : light.color; col[i * 3] = (c.r + 0.15) * f; col[i * 3 + 1] = (c.g + 0.15) * f; col[i * 3 + 2] = (c.b + 0.15) * f }); geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true
   } }
 }
@@ -85,7 +86,7 @@ export class View {
     this.npcs = W.npcs.map((n) => { const r = new Rig('np_' + n.id); r.root.position.set(n.x, W.height(n.x, n.z), n.z); r.root.rotation.y = n.dir; r.root.scale.setScalar(1.12); this.scene.add(r.root); return { n, r } })
     this.folk = W.walkers.map((n) => ({ n, x: n.x, z: n.z, tx: n.x, tz: n.z, wait: Math.random() * 6, r: null })); this.clerk = new Map(); this.shots = []
     this.stars = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: '#ffe04a', toneMapped: false })); m.position.set(Math.cos(i * 1.57) * 0.34, 0, Math.sin(i * 1.57) * 0.34); this.stars.add(m) } this.scene.add(this.stars)
-    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0; this.gate = portal(); this.scene.add(this.gate.g)
+    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0; this.gate = portal(); this.scene.add(this.gate.g); this.works = workshop(this.scene)
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
@@ -122,7 +123,7 @@ export class View {
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
     const near = (o, r = this.bR ?? 40) => Math.hypot(o.x - p.x, o.z - p.z) < r && G.isSeen(o.x, o.z)
     for (const q of this.npcs) { q.r.root.visible = near(q.n); if (q.r.root.visible) { const d = Math.hypot(q.n.x - p.x, q.n.z - p.z); turn(q.r.root, d < 5 ? Math.atan2(p.x - q.n.x, p.z - q.n.z) : q.n.dir, dt * 4); q.r.update(dt, {}) } }
-    this.stroll(dt, near); this.fires(dt); this.gateway(dt)
+    this.stroll(dt, near); this.fires(dt); this.gateway(dt); this.works(T, W.towns.find((t) => t && Math.hypot(t.x - p.x, t.z - p.z) < 36 && G.isSeen(t.x, t.z)), W.height, this.night)
     for (const m of G.mobs) {
       let q = this.mobs.get(m.id); const show = near(m) && (!m.dead || q?.dying)
       if (!show) { if (q) { q.r.dispose(); this.mobs.delete(m.id) } continue }
@@ -130,7 +131,7 @@ export class View {
       const o = q.r.root; o.position.x += (m.x - o.position.x) * Math.min(1, dt * 12); o.position.z += (m.z - o.position.z) * Math.min(1, dt * 12); o.position.y = W.height(o.position.x, o.position.z); o.rotation.y += Math.atan2(Math.sin(m.dir - o.rotation.y), Math.cos(m.dir - o.rotation.y)) * Math.min(1, dt * 8)
       if (q.dying) { q.dying += dt; o.rotation.z = Math.min(1.5, q.dying * 4); o.position.y -= Math.max(0, q.dying - 0.7) * 1.3; if (q.dying > 1.7) { q.r.dispose(); this.mobs.delete(m.id) } } else q.r.update(dt, { moving: m.moving, speed: 0.8, wind: m.wind && m.aggro, mode: m.aggro ? 'fight' : 'idle', t: m.aggro ? Math.max(0, 1 - m.hit / MOBS[m.type].rate) : 0 })
     }
-    for (const n of G.nodes) { const K = n.type.slice(0, 4), fishy = K === 'fish'; if (K === 'folk') { this.mark(n, dt, near(n) && !n.back); continue } if (!fishy && K !== 'crit') continue; const map = fishy ? this.fish : this.crit; let q = map.get(n.id); const show = near(n) && !n.back; if (!show) { if (q) { if (fishy) q.removeFromParent(); else q.dispose(); map.delete(n.id) } continue } // three's own dispose() leaves a group in the scene
+    for (const n of G.nodes) { const K = n.type.slice(0, 4), fishy = K === 'fish'; if (K === 'folk') { this.mark(n, dt, near(n)); continue } if (!fishy && K !== 'crit') continue; const map = fishy ? this.fish : this.crit; let q = map.get(n.id); const show = near(n) && !n.back; if (!show) { if (q) { if (fishy) q.removeFromParent(); else q.dispose(); map.delete(n.id) } continue } // three's own dispose() leaves a group in the scene
       const t = T + n.rot * 3
       if (fishy) { if (!q) { q = new THREE.Group(); q.add(spawn('i_fish' + n.type.slice(4)), this.ripple(), this.ripple()); this.scene.add(q); map.set(n.id, q) } q.position.set(n.x, W.WATER, n.z); const j = (t * 0.45) % 1.6, up = j < 0.5 ? Math.sin((j / 0.5) * Math.PI) : -0.6; q.children[0].position.set(Math.cos(t * 0.3) * 0.5 + (j - 0.25) * 1.2, up * 0.9 - 0.3, Math.sin(t * 0.3) * 0.5); q.children[0].rotation.z = 0.9 - j * 3.4; q.children[0].visible = j < 0.5; for (const i of [1, 2]) { const k = (t * 0.6 + i * 0.5) % 1; q.children[i].scale.setScalar(0.3 + k * 1.3); q.children[i].material.opacity = (1 - k) * 0.7 } } else { if (!q) { q = new Rig(n.type); this.scene.add(q.root); map.set(n.id, q) } const hop = Math.floor(t / 1.7), fr = (t / 1.7) % 1, at = (k) => [n.x + Math.sin(k * 12.9 + n.rot) * 0.75, n.z + Math.cos(k * 78.2 + n.rot) * 0.75], [ax, az] = at(hop), [bx, bz] = at(hop + 1), k = Math.min(1, fr * 2.4); q.root.position.set(ax + (bx - ax) * k, W.height(n.x, n.z) + (k < 1 ? Math.sin(k * Math.PI) * 0.22 : 0), az + (bz - az) * k); q.root.rotation.y = Math.atan2(bx - ax, bz - az); q.update(dt, { moving: k < 1 }) } }
     const gr = G.f.grave; this.grave.visible = !!gr; if (gr) this.grave.position.set(gr.x, W.height(gr.x, gr.z), gr.z)
@@ -163,6 +164,10 @@ export class View {
   }
 
   // -- town life ----------------------------------------------------------------------------------------------------------------------
+  /** Can someone walk straight there without going through the hearth, a workplace, a wall or another person? */
+  clear(T, x, z, u, v) {
+    const L = Math.hypot(u - x, v - z), n = Math.max(1, Math.ceil(L / 0.4)), S = Object.entries(T.slots); for (let i = 1; i <= n; i++) { const a = x + ((u - x) * i) / n, b = z + ((v - z) * i) / n; if (W.isBlocked(a, b) || W.hidden(a, b) || S.some(([k, s]) => { const d = Math.hypot(s.x - a, s.z - b); return d < (k === 'hearth' ? 2 : 1.3) && d < Math.hypot(s.x - x, s.z - z) }) || W.npcs.some((q) => q.zone === T.zone && Math.hypot(q.x - a, q.z - b) < 0.8 && Math.hypot(q.x - a, q.z - b) < Math.hypot(q.x - x, q.z - z))) return false } return true
+  }
   /** Townsfolk wander between spots in the square, stop for a while, and face you when you are close. */
   stroll(dt, near) {
     const p = this.game.p
@@ -172,16 +177,16 @@ export class View {
       if (d < 1.7 || f.say > 0) turn(f.r.root, Math.atan2(p.x - f.x, p.z - f.z), dt * 6)
       else if ((f.wait -= dt) <= 0) {
         const L = Math.hypot(f.tx - f.x, f.tz - f.z), s = 1.25 * dt
-        if (L < 0.1) { f.wait = 2 + Math.random() * 7; const a = Math.random() * 6.283, r = 3 + Math.random() * 9; f.tx = T.x + Math.cos(a) * r; f.tz = T.z + Math.sin(a) * r }
-        else { const nx = f.x + ((f.tx - f.x) / L) * s, nz = f.z + ((f.tz - f.z) / L) * s; if (W.isBlocked(nx, nz) || W.hidden(nx, nz)) { f.tx = f.x; f.tz = f.z } else { f.x = nx; f.z = nz; moving = true; turn(f.r.root, Math.atan2(f.tx - f.x, f.tz - f.z), dt * 8) } }
+        if (L < 0.1) { f.wait = 2 + Math.random() * 7; for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, r = 3 + Math.random() * 9, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r; if (this.clear(T, f.x, f.z, x, z)) { f.tx = x; f.tz = z; break } } }
+        else { const nx = f.x + ((f.tx - f.x) / L) * s, nz = f.z + ((f.tz - f.z) / L) * s; if (!this.clear(T, f.x, f.z, nx, nz)) { f.tx = f.x; f.tz = f.z } else { f.x = nx; f.z = nz; moving = true; turn(f.r.root, Math.atan2(f.tx - f.x, f.tz - f.z), dt * 8) } }
       }
       f.r.root.position.set(f.x, W.height(f.x, f.z), f.z); f.r.update(dt, { moving, speed: 0.55 })
     }
   }
-  /** The King's men you can rob: they pace about, look the other way, and leave for a while once their pockets are empty. */
+  /** The King's men you can rob: they pace about and look the other way. Once their pockets are empty they keep turning round to check. */
   mark(n, dt, show) {
     let q = this.clerk.get(n.id); if (!show) { if (q) { q.dispose(); this.clerk.delete(n.id) } return } if (!q) { q = new Rig(n.type); q.root.position.set(n.x, W.height(n.x, n.z), n.z); q.root.rotation.y = n.rot; this.scene.add(q.root); this.clerk.set(n.id, q) }
-    const a = this.game.act, p = this.game.p, robbed = a?.o === n && !a.go; if (q.angry > 0) { q.angry -= dt; turn(q.root, Math.atan2(p.x - n.x, p.z - n.z), dt * 12) } else if (robbed) turn(q.root, Math.atan2(n.x - p.x, n.z - p.z), dt * 5); else turn(q.root, n.rot + Math.sin(performance.now() / 4000 + n.rot * 3) * 1.2, dt * 2); q.update(dt, { mode: q.angry > 0 ? 'fight' : 'idle', t: 0.6 })
+    const a = this.game.act, p = this.game.p, robbed = a?.o === n && !a.go; if (q.angry > 0) { q.angry -= dt; turn(q.root, Math.atan2(p.x - n.x, p.z - n.z), dt * 12) } else if (robbed) turn(q.root, Math.atan2(n.x - p.x, n.z - p.z), dt * 5); else if (n.back && Math.hypot(p.x - n.x, p.z - n.z) < 6) turn(q.root, Math.atan2(p.x - n.x, p.z - n.z), dt * 4); else turn(q.root, n.rot + Math.sin(performance.now() / (n.back ? 900 : 4000) + n.rot * 3) * 1.2, dt * 2); q.update(dt, { mode: q.angry > 0 ? 'fight' : 'idle', t: 0.6 })
   }
   /** The light inside the nearest woken portal. */
   gateway(dt) {
@@ -213,7 +218,7 @@ export class View {
     const test = (kind, id, o, r, h, bias = 0, x = o.x, z = o.z) => { if (Math.abs(x - f.x) > R || Math.abs(z - f.z) > R || !G.isSeen(x, z)) return; const y = Math.max(W.height(x, z), W.WATER), [ax, ay] = this.project(x, y, z), by = ay - h * Math.cos(this.pitch) * px, cy = Math.max(by, Math.min(ay, my)), d = Math.hypot(mx - ax, my - cy) - r * px; if (d > 3) return; const s = d * 0.6 - ay * 0.02 - bias; if (s < bs) { bs = s; best = { kind, id, o } } }
     for (const m of G.mobs) if (!m.dead) { const M = MOBS[m.type]; test('fight', m.id, m, M.r + 0.1, M.h, 40) }
     for (const n of W.npcs) test('talk', n.id, n, 0.5, 1.6, 40); for (const f of this.folk) if (f.r) test('chat', f.n.id, f, 0.4, 1.4, 12)
-    for (const n of G.nodes) if (!n.back) { const K = NODES[n.type].kind; test('gather', n.id, n, K === 'wood' ? 0.55 : K === 'fish' ? 0.75 : K === 'stall' ? 0.8 : 0.55, K === 'wood' ? 2.6 : K === 'folk' ? 1.6 : K === 'ess' ? 1.2 : 0.8, K === 'folk' ? 30 : 10) }
+    for (const n of G.nodes) if (!n.back || NODES[n.type].skill === 'thieving') { const K = NODES[n.type].kind; test('gather', n.id, n, K === 'wood' ? 0.55 : K === 'fish' ? 0.75 : K === 'stall' ? 0.8 : 0.55, K === 'wood' ? 2.6 : K === 'folk' ? 1.6 : K === 'ess' ? 1.2 : 0.8, K === 'folk' ? 30 : 10) }
     for (const l of W.landmarks) if (l.study && !G.f.studied[l.id]) { const s = sizeOf(l.model); test('study', l.id, l, Math.min(2.4, s[0] * 0.42), Math.min(6, s[1]), 0) }
     for (const p of W.boxes) if (!G.f.boxes[p.id]) test('box', p.id, p, 0.55, 0.7, 20); if (G.f.grave) test('grave', 'grave', G.f.grave, 0.5, 1, 30)
     for (const g of W.GATES) if (g && !G.f.gates[g.n]) for (let i = -4; i <= 4; i++) test('gate', g.n, g, 0.8, 2.2, 5, g.x + (g.dir ? i : 0), g.z + (g.dir ? 0 : i))

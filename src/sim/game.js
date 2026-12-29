@@ -1,9 +1,9 @@
 // The rules. No graphics or browser code: commands go in, state and events come out, so a bot can play it too.
 import * as W from './world.js'
-import { ITEMS, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
+import { ITEMS, MAX_LEVEL, NODES, GATHER, MOBS, RECIPES, STATIONS, STYLES, FIGHT, SKILLS, SKILL_IDS, SOURCES, XPZ, VAL, BUFFS, stackOf, SLOTS_BASE, SLOTS_MORE, ZONES, NPCS, REST, levelOf, xpFor, nameOf, skillName, priceOf, sellOf, SHOP } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, PINS = 8, WEAK = 1.45, RESIST = 0.6
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840, STUN = 2.6, LOCKED = 3, WARY = 80, PINS = 8, WEAK = 1.45, RESIST = 0.6
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -24,7 +24,7 @@ export class Game {
     if (W.isBlocked(this.p.x, this.p.z)) for (let k = 0, { x, z } = this.p; k < 400; k++) { const a = k * 2.4, R = 0.5 + k * 0.05, u = x + Math.cos(a) * R, v = z + Math.sin(a) * R; if (!W.isBlocked(u, v)) { this.p.x = u; this.p.z = v; break } }
     this.act = null; this.path = []; this.steer = null; this.idle = 0; this.lastHurt = -99; this.eatT = 0; this.stunT = 0; this.reveal(true)
   }
-  hits(n) { const h = GATHER[NODES[n.type].kind].hits; return h + ((this.rnd() * 3) | 0) - 1 }
+  hits(n) { const d = NODES[n.type], h = GATHER[d.kind].hits; return d.skill === 'thieving' ? h : h + ((this.rnd() * 3) | 0) - 1 }
   emit(t, d = {}) { this.events.push({ t, ...d }) }
   say(text, kind = '') { this.emit('msg', { text, kind }) }
 
@@ -117,6 +117,7 @@ export class Game {
   /** Walk to something and use it. */
   use(kind, id, want) {
     const o = this.find(kind, id); if (!o || this.stunned) return false; if (['gather', 'fight', 'study'].includes(kind) && this.act?.kind === kind && this.act.id === id) return true; this.stop(); this.act = { kind, id, o, t: 0, go: true }; if (kind === 'fight') this.foe = id
+    if (kind === 'gather' && o.back && NODES[o.type].skill === 'thieving') { this.say(`${NODES[o.type].kind === 'folk' ? 'Those pockets are empty, and their owner is watching you.' : 'Nothing left to take.'} Come back in ${Math.ceil(o.back - this.time)} seconds.`, 'bad'); this.act = null; return false }
     if (kind === 'gather') { const why = this.gatherBlock(o); if (why) { this.say(why, 'bad'); this.act = null; return false } this.act.want = want ?? this.wanted(o.type) }
     return this.approach()
   }
@@ -162,6 +163,9 @@ export class Game {
   travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.4 }; this.emit('sound', { s: 'beam' }); return true }
   recall() { if (!this.f.home) { this.say('Light a hearth first: you can only return to a lit one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`You can recall again in ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
   get nearPortal() { for (let z = 1; z < 8; z++) if (this.f.hearths[z] && dist(W.towns[z].slots.portal, this.p) < 3) return z; return 0 }
+  /** Untracks what is finished: a recipe once you have made it, a skill once there is nothing left to learn. */
+  tidy() { for (const { kind, id } of [...this.pins]) if (kind === 'recipe' ? RECIPES[id].build ? this.blocker(id)?.startsWith('Already') : ITEMS[id].kind === 'gear' && this.owns(id) : kind === 'skill' ? this.lv(id) >= MAX_LEVEL : this.f.tasks[id]?.s === 'done') this.ticked(kind, id) }
+  ticked(kind, id) { if (kind === 'recipe') { this.say(`Done: ${nameOf(id).toLowerCase()} is made.`, 'good'); this.emit('sound', { s: 'task' }) } this.unpin(kind, id) }
   accept(id) { const t = TASK[id]; if (this.f.tasks[id] || this.atTown !== t.zone) return false; this.f.tasks[id] = { s: 'on', n: 0 }; this.pin('task', id); this.emit('task', { id, s: 'on' }); this.checkTasks(); return true }
   turnIn(id) {
     const t = TASK[id], g = t.goal; if (this.f.tasks[id]?.s !== 'on' || !g.deliver || this.count(g.deliver) < g.n) return false
@@ -184,7 +188,7 @@ export class Game {
     for (const k in p.buffs) if ((p.buffs[k] -= dt) <= 0) { delete p.buffs[k]; this.say(`${BUFFS[k][0]} wears off.`) }
     p.feed = Math.max(0, p.feed - dt / 15); const calm = this.time - this.lastHurt > 6; p.hp = Math.min(this.maxHp, p.hp + dt * this.maxHp * (p.feed > 40 ? 0.007 : p.feed > 0 ? 0.0035 : 0) * (calm ? 2.6 : 0.6))
     if (this.stunned) p.moving = false; else { this.move(dt); this.work(dt); this.turnLock(dt) } this.mobsStep(dt); this.nodesStep(dt); this.reveal()
-    if ((this.tick = (this.tick ?? 0) + dt) > 0.25) { this.tick = 0; const t = this.atTown; if (t && !this.f.met['t' + t]) { this.f.met['t' + t] = true; this.emit('town', { z: t }) } this.checkStory(); this.checkTasks() }
+    if ((this.tick = (this.tick ?? 0) + dt) > 0.25) { this.tick = 0; const t = this.atTown; if (t && !this.f.met['t' + t]) { this.f.met['t' + t] = true; this.emit('town', { z: t }) } this.checkStory(); this.checkTasks(); this.tidy() }
   }
   get speed() { return 4.9 * (this.buff('swift') || this.buff('phoenix') ? 1.25 : 1) * (this.p.feed <= 0 ? 0.88 : 1) }
   move(dt) {
@@ -197,7 +201,7 @@ export class Game {
     if (a?.go && !this.path.length) { if (dist(p, a.o) <= this.range() + 0.2) { a.go = false; this.ready(a) } else if ((a.tries = (a.tries ?? 0) + 1) < 40 || a.kind === 'fight') this.approach(); else this.act = null }
   }
   work(dt) {
-    const a = this.act
+    const a = this.act; if (this.lock) return
     if (!a) { // swing back at whatever is chewing on you, once you have stopped moving and the ground is safe
       const m = this.foe && this.mobById.get(this.foe); if (m && !m.dead && m.aggro && this.idle > 0.35 && dist(m, this.p) < 9 && this.weapon && !this.marks.some((k) => Math.hypot(k.x - this.p.x, k.z - this.p.z) < k.r + 1.2 || (this.p.style === 'melee' && Math.hypot(k.x - m.x, k.z - m.z) < k.r + 1))) this.use('fight', m.id); return
     }
@@ -215,22 +219,22 @@ export class Game {
     a.t = 0; if (a.kind === 'gather') this.gatherHit(a); else if (a.kind === 'fight') this.strike(a.o)
     else if (a.kind === 'study') { const l = a.o; this.act = null; this.say(`${W.LM_NAME[l.id]}. ${W.LM[l.id][1]}`, 'lore'); if (this.f.studied[l.id]) return; this.f.studied[l.id] = true; this.gain('runecraft', XPZ[l.zone] * 7); this.emit('studied', { id: l.id }); this.emit('sound', { s: 'scan' }) }
   }
-  /** Every swing lands, and half of them bring up two. */
-  gatherHit(a) {
+  /** Every swing lands, and half of them bring up two. Thieving asks for a steady hand first, every time. */
+  gatherHit(a, clean) {
     const n = a.o, d = NODES[n.type], thief = d.skill === 'thieving'
-    if (thief && this.rnd() > this.odds(d)) return this.caught(d)
+    if (thief && !clean) return this.startSteal(n, d)
     this.emit('swing', { kind: d.kind, x: n.x, z: n.z, zone: d.zone })
-    if (thief) { this.earn(VAL[d.zone] * (d.kind === 'folk' ? 0.55 : 1.5) * (0.8 + this.rnd() * 0.4) + 1); if (d.kind === 'folk' ? this.rnd() < 0.08 : this.rnd() < 0.2) this.give(d.kind === 'folk' ? 'badge' : (this.rnd() < 0.5 ? 'gem' : 'dish') + d.zone, 1) }
+    if (thief) { this.earn(Math.max(1, VAL[d.zone] * (d.kind === 'folk' ? 0.3 : 0.75) * (0.8 + this.rnd() * 0.4) + 0.5)); if (d.kind === 'folk' ? this.rnd() < 0.05 : this.rnd() < 0.12) this.give(d.kind === 'folk' ? 'badge' : (this.rnd() < 0.5 ? 'gem' : 'dish') + d.zone, 1) }
     else { const k = this.rnd() < 0.5 ? 2 : 1, left = this.add(d.item, k); if (left === k) { this.say('Your pack is full.', 'bad'); this.emit('sound', { s: 'full' }); this.act = null; return } }
     this.gain(d.skill, d.xp * 1.35); this.tally(thief ? 'rob' : 'gather', n.type, 1); if (thief) this.tally('gather', n.type, 1); n.left--
     if (a.want && this.isMet(a.want)) { a.want = this.wanted(n.type); if (!a.want) { this.act = null; this.say(thief ? 'That is enough for now.' : `That is enough ${d.name.toLowerCase()} for now.`, 'good') } }
-    if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); this.act = null } // the next one is the player's to choose
+    if (n.left <= 0) { n.back = this.time + (thief ? WARY : 26 + this.rnd() * 10); if (thief) this.say(d.kind === 'folk' ? 'Those pockets are empty now. Find another, or wait a while.' : 'That is all there is to take for now.'); this.emit('spent', { id: n.id }); this.act = null } // the next one is the player's to choose
   }
-  /** Your chance of lifting something unnoticed. */
-  odds(d) { return clamp(0.72 + (this.lv('thieving') - d.level) * 0.022 + (ITEMS[this.p.gear.cloak]?.sneak ?? 0), 0.72, 0.97) }
+  /** How much of the dial is safe when you steal: more with practice, and with a good cloak. */
+  mark(d) { return clamp((d.kind === 'stall' ? 0.125 : 0.14) + (this.lv('thieving') - d.level) * 0.004 + (ITEMS[this.p.gear.cloak]?.sneak ?? 0) * 0.5, 0.11, 0.24) }
   caught(d) {
     const fine = Math.min(this.p.gold, Math.round(VAL[d.zone] * 1.2 + 2)), n = Math.min(Math.ceil(this.p.hp) - 1, 2 + d.zone); this.p.gold -= fine; this.p.hp = Math.max(1, this.p.hp - n); this.lastHurt = this.time; this.stunT = this.time + STUN
-    this.emit('caught', { fine }); this.emit('hurt', { n }); this.say(`Caught! You are stunned${fine ? ` and fined ${fine} gold` : ''}.`, 'bad')
+    this.act = null; this.lock = null; this.emit('caught', { fine }); this.emit('hurt', { n }); this.say(`Caught! You are stunned${fine ? ` and fined ${fine} gold` : ''}.`, 'bad')
   }
   /** What the guide wants from this kind of node right now, or undefined if you are gathering for yourself. */
   wanted(type) { const n = this.guide(); return n?.do === 'gather' && n.need && (n.type === type || n.need.item === NODES[type].item) ? n.need : undefined }
@@ -259,18 +263,20 @@ export class Game {
     if (r.build) { const z = +id.at(-1); if (r.build === 'hearth') { this.f.hearths[z] = true; this.f.home = z } else this.f.oaths[z] = true; this.emit('built', { id, kind: r.build, z }); this.say(r.build === 'hearth' ? `The hearth of ${ZONES[z].town} burns again. Its portal is open.` : `${nameOf(id)} is sworn. ${ZONES[z].town} stands with you, and its traders charge you a tenth less.`, 'good') } else {
       const it = ITEMS[id]
       if (it.kind === 'gear' && (!this.p.gear[it.slot] || ITEMS[this.p.gear[it.slot]].tier < it.tier)) { const old = this.p.gear[it.slot]; this.p.gear[it.slot] = id; if (old) this.p.bank[old] = (this.p.bank[old] ?? 0) + 1; if (it.style && !this.weapon) this.p.style = it.style; this.emit('gear'); this.emit('item', { id, n: 1 }); this.say(`You equip the ${it.name.toLowerCase()}.`, 'good') } else this.give(id, r.n * times)
-      this.emit('made', { id })
+      this.emit('made', { id }); if (this.isPinned('recipe', id)) this.ticked('recipe', id)
     }
   }
   // -- strongbox locks: a pick sweeps round the dial, and you press as it crosses the notch. Twice. ----------------------------------
   startLock(o) { if (this.f.boxes[o.id]) { this.say('Empty.'); return } this.lock = { o, n: 0, need: 2 }; this.tumbler(); this.emit('sound', { s: 'open' }); this.emit('lock') }
   /** Sets the next notch: at least half a lap away. A better thief gets a wider one, the second is quicker and runs the other way. */
-  tumbler() { const l = this.lock, wide = 0.115 + clamp((this.lv('thieving') - 3 * l.o.zone) * 0.0025, 0, 0.045); Object.assign(l, { at: 0, dir: l.n % 2 ? -1 : 1, from: 0.5 + this.rnd() * (0.45 - wide), wide, secs: l.n ? 1.3 : 1.6 }) }
+  tumbler() { const l = this.lock; if (l.d) { const wide = this.mark(l.d); Object.assign(l, { at: 0, dir: this.rnd() < 0.5 ? -1 : 1, from: 0.42 + this.rnd() * (0.53 - wide), wide, secs: 1.45 }); return } const wide = 0.115 + clamp((this.lv('thieving') - 3 * l.o.zone) * 0.0025, 0, 0.045); Object.assign(l, { at: 0, dir: l.n % 2 ? -1 : 1, from: 0.5 + this.rnd() * (0.45 - wide), wide, secs: l.n ? 1.3 : 1.6 }) }
+  /** A hand in a pocket: one notch, and it comes round quickly. */
+  startSteal(o, d) { this.lock = { o, d, n: 0, need: 1 }; this.tumbler(); this.emit('lock', { steal: true }) }
   turnLock(dt) { const l = this.lock; if (!l) return; l.at += dt / l.secs; if (l.at > l.from + l.wide + 0.02) this.jam() }
   /** Press now. True if the pick was in the notch. */
-  pick() { const l = this.lock; if (!l || this.stunned || l.at < 0.08) return false; if (l.at < l.from || l.at > l.from + l.wide) { this.jam(); return false } this.emit('sound', { s: 'pick' }); this.emit('notch', { n: ++l.n }); if (l.n >= l.need) { this.lock = null; this.openBox(l.o) } else this.tumbler(); return true }
+  pick() { const l = this.lock; if (!l || this.stunned || l.at < 0.08) return false; if (l.at < l.from || l.at > l.from + l.wide) { this.jam(); return false } if (l.d) { const a = this.act; this.lock = null; if (a?.o === l.o) { a.t = 0; this.gatherHit(a, true) } return true } this.emit('sound', { s: 'pick' }); this.emit('notch', { n: ++l.n }); if (l.n >= l.need) { this.lock = null; this.openBox(l.o) } else this.tumbler(); return true }
   /** The trap in the lock goes off. */
-  jam() { const z = this.lock.o.zone, n = Math.min(Math.ceil(this.p.hp) - 1, Math.round(this.maxHp * 0.16) + z); this.lock = null; this.p.hp = Math.max(1, this.p.hp - n); this.lastHurt = this.time; this.stunT = this.time + LOCKED; this.emit('jam'); this.emit('hurt', { n }); this.say('The lock bites back! You are stunned for a moment. The box is still shut.', 'bad') }
+  jam() { if (this.lock.d) return this.caught(this.lock.d); const z = this.lock.o.zone, n = Math.min(Math.ceil(this.p.hp) - 1, Math.round(this.maxHp * 0.16) + z); this.lock = null; this.p.hp = Math.max(1, this.p.hp - n); this.lastHurt = this.time; this.stunT = this.time + LOCKED; this.emit('jam'); this.emit('hurt', { n }); this.say('The lock bites back! You are stunned for a moment. The box is still shut.', 'bad') }
   openBox(o) {
     this.f.boxes[o.id] = true; const z = o.zone, n = Object.keys(this.f.boxes).length
     this.earn(VAL[z] * 8 + 10); this.give('gem' + z, 1); this.give(z > 1 ? 'bar' + (z - 1) : 'rope', 3); this.give(z > 1 ? 'dish' + (z - 1) : 'potion1', 2); this.gain('thieving', XPZ[z] * 4); this.say('You spring the lock of a royal strongbox.', 'good'); this.say(LOGS[(n - 1) % LOGS.length], 'lore'); this.emit('sound', { s: 'box' }); this.emit('box', { id: o.id })
@@ -357,7 +363,7 @@ export class Game {
   isPinned(kind, id) { return this.pins.some((p) => p.kind === kind && p.id === id) }
   pin(kind, id) { if (!this.isPinned(kind, id)) { this.pins.push({ kind, id }); if (this.pins.length > PINS) { const o = this.pins.find((p) => !(p.kind === this.track.kind && p.id === this.track.id)); this.pins.splice(this.pins.indexOf(o), 1) } } }
   unpin(kind, id) { this.pins = this.pins.filter((p) => p.kind !== kind || p.id !== id); if (this.track.kind === kind && this.track.id === id) this.track = { kind: 'story' } }
-  follows(kind, id) { this.track = kind === 'story' ? { kind } : { kind, id }; if (kind !== 'story') this.pin(kind, id) }
+  follows(kind, id) { if (kind === 'recipe' && ITEMS[id]?.kind === 'gear' && this.owns(id)) { this.say('You already have that, or better.'); return } this.track = kind === 'story' ? { kind } : { kind, id }; if (kind !== 'story') this.pin(kind, id) }
   checkTasks() { for (const [id, q] of Object.entries(this.f.tasks)) if (q.s === 'on' && !TASK[id].goal.deliver && !TASK[id].goal.visit) { const [a, b] = this.progress(TASK[id].goal, q.n); if (a >= b) this.finishTask(TASK[id]) } }
 
   // -- the guide: turns any goal into the very next thing to do, and where -------------------------------------------------------
@@ -365,7 +371,7 @@ export class Game {
   guide(t = this.track) {
     let g = null
     if (t.kind === 'task') g = this.taskNext(TASK[t.id]); else if (t.kind === 'skill') g = this.train(t.id, 99); else if (t.kind === 'recipe') g = this.recipeNext(t.id)
-    if (t.kind === 'story' || !g) { const s = STORY[this.f.step]; g = s ? this.storyNext(s) : null }
+    if (t.kind === 'story') { const s = STORY[this.f.step]; g = s ? this.storyNext(s) : null }
     return g
   }
   recipeNext(id) { const r = RECIPES[id]; if (r.build) return this.blocker(id)?.startsWith('Already') ? null : this.make(id, 1, 0); return ITEMS[id].kind === 'gear' && this.owns(id) ? null : this.make(id, 1, 0) }
@@ -425,11 +431,17 @@ export class Game {
   findItem(id, n, depth) {
     if (this.count(id) >= n) return null; if (depth > 14) return null
     if (RECIPES[id]) return this.make(id, Math.ceil((n - this.count(id)) / RECIPES[id].n), depth + 1)
-    if (id === 'gold') { const best = Object.values(NODES).filter((d) => d.kind === 'folk' && d.zone <= this.reachZone && d.level <= this.lv('thieving')).sort((a, b) => b.zone - a.zone)[0]; return this.pickFrom(best.id, depth, id) }
+    if (id === 'gold') { const q = n - this.p.gold > 25 && this.paidWork(); if (q) return { ...q, text: `Earn gold with a quest. ${q.text}` }; const best = Object.values(NODES).filter((d) => d.kind === 'folk' && d.zone <= this.reachZone && d.level <= this.lv('thieving')).sort((a, b) => b.zone - a.zone)[0]; return this.pickFrom(best.id, depth, id) }
     const src = SOURCES[id] ?? [], can = src.filter((s) => (s.node ? NODES[s.node].zone : MOBS[s.mob].zone) <= this.reachZone)
     const nodes = can.filter((s) => s.node && this.lv(NODES[s.node].skill) >= NODES[s.node].level); if (nodes.length) { let b = null, bd = 1e9; for (const s of nodes) { const q = this.nearest(s.node); if (q && this.eta(q) < bd) { bd = this.eta(q); b = s.node } } return this.pickFrom(b ?? nodes[0].node, depth, id) }
     const mobs = can.filter((s) => s.mob).sort((a, b) => MOBS[a.mob].level - MOBS[b.mob].level); if (mobs.length) return this.hunt((mobs.findLast((s) => MOBS[s.mob].level <= this.lv('combat') + 1 && !MOBS[s.mob].boss) ?? mobs[0]).mob)
     if (can.length) return this.pickFrom(can[0].node, depth, id); return { do: 'none', x: this.p.x, z: this.p.z, text: `${nameOf(id)} is found in a later zone` }
+  }
+  /** A quest worth doing for the money: one you have, or one somebody near is waiting to give you, that you are already good enough for. */
+  paidWork() {
+    if (this.earning) return null; const able = ({ goal: g }) => { const i = g.deliver, d = NODES[g.gather ?? g.rob]; if (g.rob || g.boxes) return false; if (g.kill) return MOBS[g.kill].level <= this.lv('combat') + 1; if (d) return this.lv(d.skill) >= d.level; if (i && RECIPES[i]) return this.lv(RECIPES[i].skill) >= RECIPES[i].level; return true }
+    const l = TASKS.filter((t) => t.zone <= this.reachZone && this.f.met['t' + t.zone] && this.f.tasks[t.id]?.s !== 'done' && able(t)).sort((a, b) => (this.f.tasks[b.id] ? 1 : 0) - (this.f.tasks[a.id] ? 1 : 0) || b.zone - a.zone)
+    this.earning = true; try { for (const t of l) { const q = this.taskNext(t); if (q && q.do !== 'none') return q } } finally { this.earning = false } return null
   }
   make(id, times, depth) {
     const r = RECIPES[id]; if (depth > 14) return null
@@ -444,12 +456,14 @@ export class Game {
     const L = this.lv(skill), tag = (g) => g && { ...this.needing(g, { skill, level }), train: skill, level, text: g.train ? g.text : `${g.text} (${skillName(skill)} ${L}${level < 99 ? ` → ${level}` : ''})` }; if (depth > 14) return null
     if (skill === 'combat' || skill === 'vitality' || STYLES[skill]) { const C = this.lv('combat'), best = Object.values(MOBS).filter((m) => !m.boss && m.zone <= this.reachZone && m.level <= C + 2 && m.resist !== skill).sort((a, b) => b.level - a.level)[0] ?? MOBS.m1a; return tag(this.hunt(best.id, STYLES[skill] ? skill : undefined)) }
     const kinds = Object.entries(GATHER).filter(([, g]) => g.skill === skill)
-    if (kinds.length) { const ok = Object.values(NODES).filter((n) => n.skill === skill && n.zone <= this.reachZone && n.level <= L && (!GATHER[n.kind].tool || this.tier(GATHER[n.kind].tool) >= n.tier || this.canTool(GATHER[n.kind].tool, n.tier))).sort((a, b) => b.xp - a.xp)[0]; return tag(ok ? this.pickFrom(ok.id, depth) : this.pickFrom(Object.keys(NODES).find((k) => NODES[k].skill === skill), depth)) }
+    if (kinds.length) { const ok = Object.values(NODES).filter((n) => n.skill === skill && n.zone <= this.reachZone && n.level <= L && (!GATHER[n.kind].tool || this.tier(GATHER[n.kind].tool) >= n.tier || this.canTool(GATHER[n.kind].tool, n.tier))).map((n) => [n, skill === 'thieving' ? this.worth(n) : n.xp]).sort((a, b) => b[1] - a[1])[0]?.[0]; return tag(ok ? this.pickFrom(ok.id, depth) : this.pickFrom(Object.keys(NODES).find((k) => NODES[k].skill === skill), depth)) }
     const pick = (z) => ({ cooking: 'grill', smithing: 'bar', crafting: 'trink', fletching: 'arrow', alchemy: 'potion' })[skill] + z; let id = null
     for (let z = this.reachZone; z > 0 && !id; z--) if (RECIPES[pick(z)].level <= L && this.toolsFor(pick(z))) id = pick(z)
     if (!id || (skill === 'crafting' && L < 2)) id = skill === 'crafting' ? 'rope' : pick(1)
     const left = xpFor(Math.min(50, Math.min(level, L + 3))) - this.p.xp[skill]; return tag(this.make(id, clamp(Math.ceil(left / RECIPES[id].xp / 1.1), 1, 10), depth + 1))
   }
+  /** What a thief learns per second from the nearest pocket or stall of a kind that still has something in it. */
+  worth(d) { const n = this.nearest(d.id), k = GATHER[d.kind].hits; return n ? (d.xp * k) / (this.eta(n) + k * 4) : 0 }
   /** Is a good enough tool within your skills to make? */
   canTool(slot, tier) { const r = [tier, tier + 1].map((t) => RECIPES[slot + t]).find(Boolean); return !!r && this.lv(r.skill) >= r.level && this.reachZone >= r.age && (!r.at || this.stationsOf(r.at).length > 0) }
   /** Could you gather a recipe's raw materials with the tools and levels you have? */
