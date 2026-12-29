@@ -158,10 +158,10 @@ export class Game {
     if (r.build) this.finishCraft(id, 1); else this.act = { kind: 'craft', id, n, done: 0, t: 0, secs: ['gear', 'key'].includes(ITEMS[id].kind) ? MAKE_BIG : MAKE }; return true
   }
   /** Seconds per swing, or per thing made. Focus speeds up the work, not the fighting. */
-  get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('phoenix') ? 0.87 : 1) / (1 + this.perk('work')) }
+  get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('phoenix') ? 0.87 : 1) / (1 + this.perk('work') + this.perk(a?.kind)) }
   /** How far through a mouthful you are, 0 to 1, or null when you are free to eat again. */
   get eating() { return this.ate && this.time < this.eatT ? 1 - (this.eatT - this.time) / EAT : null }
-  healOf(id) { return Math.round(ITEMS[id].heal * (ITEMS[id].kind === 'food' ? 1 + this.perk('food') : 1)) }
+  healOf(id) { return Math.round(ITEMS[id].heal) }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'potion').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('potion1') ? 'potion1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT || this.stunned) return false
@@ -245,7 +245,7 @@ export class Game {
     }
   }
   /** Send it somewhere, if the way there is clear. */
-  dart(n, x, z, v) { const q = n.live, L = Math.hypot(x - q.x, z - q.z); for (let d = 0.3; d < L + 0.6; d += 0.3) if (W.isBlocked(q.x + ((x - q.x) / L) * d, q.z + ((z - q.z) / L) * d)) return false; if (W.hidden(x, z)) return false; q.tx = x; q.tz = z; q.v = v; return true }
+  dart(n, x, z, v) { const q = n.live, L = Math.hypot(x - q.x, z - q.z); const near = (x, z) => W.isBlocked(x - 0.1, z - 0.1) || W.isBlocked(x + 0.1, z - 0.1) || W.isBlocked(x - 0.1, z + 0.1) || W.isBlocked(x + 0.1, z + 0.1) /* wide enough that no corner slips by between two looks */; for (let d = 0.1; d < L + 0.6; d += 0.1) if (near(q.x + ((x - q.x) / L) * d, q.z + ((z - q.z) / L) * d)) return false; if (W.hidden(x, z)) return false; q.tx = x; q.tz = z; q.v = v; return true }
   bolt(n) {
     const q = n.live; if (!q) return; const away = Math.atan2(q.x - this.p.x, q.z - this.p.z), out = Math.hypot(q.x - n.x, q.z - n.z) > 2.6, home = Math.atan2(n.x - q.x, n.z - q.z)
     for (let i = 0; i < 14; i++) { const w = (out ? home : away) + (this.rnd() - 0.5) * (1.6 + i * 0.35), r = 1.9 + this.rnd() * 0.8 - i * 0.08, x = q.x + Math.sin(w) * r, z = q.z + Math.cos(w) * r; if (Math.hypot(x - n.x, z - n.z) < 4 && this.dart(n, x, z, 4.4)) return }

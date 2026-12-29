@@ -72,8 +72,8 @@ for (const [id, n, z, d] of [['key1', 'Forged travel writ', 1, "Gets you through
 item('satchel', 'Leather satchel', 'key', 1, 0, { note: 'Seven more pack slots.', price: 300 }); item('haversack', "Traveller's haversack", 'key', 4, 0, { note: 'Seven more pack slots.', price: 1800 })
 
 // -- companions: one for sale in each land, and one at a time comes along ------------------------------------------------------
-;[['Wick', 'an ember with opinions', 120, { work: 0.03 }, 'Gather and craft 3% faster'], ['Button', 'a mushroom that got up and followed', 300, { magic: 0.1 }, '10% more magic damage'], ['Puddle', 'a very small frog', 600, { food: 0.2 }, 'Food heals 20% more'], ['Rivet', 'a clockwork mole', 1000, { melee: 0.1 }, '10% more sword damage'],
-  ['Dune', 'a desert fox, mostly ears', 1600, { ranging: 0.1 }, '10% more bow damage'], ['Pudge', 'a penguin in a scarf', 2400, { guard: 0.1 }, 'You take 10% less damage'], ['Smoulder', 'a dragon, eventually', 3500, { might: 0.08, work: 0.05 }, '8% more damage of every kind, and work 5% faster']].forEach(([n, what, price, perk, note], i) => item('pet' + (i + 1), n, 'companion', i + 1, 0, { what, price, perk, note }))
+;[['Wick', 'an ember with opinions', 120, { craft: 0.05 }, 'Craft 5% faster'], ['Button', 'a mushroom that got up and followed', 300, { magic: 0.1 }, '10% more magic damage'], ['Puddle', 'a very small frog', 600, { gather: 0.03 }, 'Gather 3% faster'], ['Rivet', 'a clockwork mole', 1000, { melee: 0.1 }, '10% more sword damage'],
+  ['Dune', 'a desert fox, mostly ears', 1600, { ranging: 0.1 }, '10% more bow damage'], ['Pudge', 'a penguin in a scarf', 2400, { guard: 0.15 }, 'You take 15% less damage'], ['Smoulder', 'a dragon, eventually', 3500, { might: 0.08, work: 0.05 }, '8% more damage of every kind, and work 5% faster']].forEach(([n, what, price, perk, note], i) => item('pet' + (i + 1), n, 'companion', i + 1, 0, { what, price, perk, note }))
 export const PETS = Object.keys(ITEMS).filter((i) => ITEMS[i].kind === 'companion')
 
 // -- equipment -----------------------------------------------------------------------------------------------------
