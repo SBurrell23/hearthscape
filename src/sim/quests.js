@@ -42,7 +42,7 @@ export const STORY = [
   S('poachers', 2, 'Poached', 'The King\'s poachers are emptying the wood. Stop six of them.', { kill: 'm2c', n: 6 }, { hunting: 8 }),
   S('oath2', 2, 'The Moon Oath', 'Lady Ithrielle opens her mouth for the first time in nine years: "Bring silk and lanterns. We will swear."', { oath: 2 }, { crafting: 10, woodcutting: 9 }),
   S('iron2', 2, 'Iron tools', 'Forge an iron pickaxe.', { item: 'pick3', n: 1 }, { mining: 10 }),
-  S('weaver', 2, 'The Weaver', 'She has webbed the south road shut. Bring food, and stay out of the red.', { kill: 'b2', n: 1 }, { combat: 11, cooking: 9 }),
+  S('weaver', 2, 'The Weaver', 'She has webbed the south road shut. Bring an iron sword and some food, and stay out of the red.', { kill: 'b2', n: 1 }, { combat: 11, cooking: 9 }),
   S('shears', 2, 'Webshears', 'Forge shears around the Weaver\'s fang.', { item: 'key2', n: 1 }, { smithing: 11 }),
   S('gate2', 2, 'Cut the great web', 'Cut the web and wade into the Drownmoor.', { gate: 2 }, { fishing: 9, runecraft: 8, alchemy: 8, thieving: 7 }),
 

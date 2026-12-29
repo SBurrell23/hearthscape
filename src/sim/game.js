@@ -415,7 +415,8 @@ export class Game {
     const M = MOBS[type], b = this.mobs.find((m) => m.type === type); if (!M.boss || b.aggro || dist(b, this.p) < 25) return null
     const S = STYLES[M.weak], ready = (q, id) => q && !(q.do === 'fight' && MOBS[q.mob].level >= M.level + 3) ? { ...q, text: `Get ready for a boss: ${nameOf(id).toLowerCase()}. ${q.text}` } : null
     for (const slot of [S.slot, 'body', 'helm']) {
-      const id = slot + M.zone, r = RECIPES[id]; if (this.tier(slot) >= M.zone || this.lv(r.skill) < r.level) continue
+      // the weapon this land's own metal or wood makes, if you can make it or nearly can; failing that, the one before it
+      const up = slot + (M.zone + 1), best = slot === S.slot && M.zone < 7 && this.lv(RECIPES[up].skill) >= RECIPES[up].level - 2, t = M.zone + (best ? 1 : 0), id = slot + t, r = RECIPES[id]; if (this.tier(slot) >= t || (!best && this.lv(r.skill) < r.level)) continue
       if (this.has(id)) return { do: 'equip', id, x: this.p.x, z: this.p.z, here: true, text: `Equip your ${nameOf(id).toLowerCase()} from the pack or bank` }
       const q = ready(this.make(id, 1, 1), id); if (q) return q
     }
