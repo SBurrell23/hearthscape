@@ -137,7 +137,7 @@ export class Game {
   }
   /** Where a thing really is: small game runs about, everything else stays where it was put. */
   spot(o) { return o.live ?? o }
-  range(a = this.act) { const o = a.o; return a.kind === 'fight' ? (this.weapon?.range ?? 1.5) + MOBS[o.type].r : { gather: NODES[o.type]?.kind === 'fish' ? 2.3 : 1.75, talk: 2, study: 5, box: 1.9, gate: 3, grave: 1.6, station: a.o.st === 'hearth' ? 2.6 : a.o.st === 'portal' ? 1.2 : 2.1 }[a.kind] }
+  range(a = this.act) { const o = a.o; return a.kind === 'fight' ? (this.weapon?.range ?? 1.5) + MOBS[o.type].r : { gather: NODES[o.type]?.kind === 'fish' ? 2.8 : 1.75, talk: 2, study: 5, box: 1.9, gate: 3, grave: 1.6, station: a.o.st === 'hearth' ? 2.6 : a.o.st === 'portal' ? 1.2 : 2.1 }[a.kind] }
   /** In reach: a fight opens with an almost immediate blow, as long as the last one is far enough back. */
   ready(a) { a.t = a.kind === 'fight' ? SWING - Math.max(WINDUP, (this.nextHit ?? 0) - this.time) : 0; a.tries = 0 }
   approach() {

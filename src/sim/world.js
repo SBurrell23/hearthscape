@@ -210,6 +210,17 @@ function populate() {
   function camp(m, x, z) { landmarks.push({ id: `${m}_${x}`, model: m, x, z, rot: 0, hut: true }); bulks.push(bulk('camp', 1, x, z, 0)); blockDisc(x, z, 1.7); hold(x, z, 2) }
   scatter(r, used, key)
 }
+/** Shift a shoal off the bank into open water that you can see and still cast to. Its fish and rings need about 1.3 m around them. */
+function moor(n, stand) {
+  const room = (x, z) => { let c = 1.4; for (let a = 0; a < 6.28; a += 0.3927) for (let q = 0; q < c; q += 0.1) if (height(x + Math.cos(a) * q, z + Math.sin(a) * q) > WATER - 0.04) c = q; return c }
+  // the camera looks down from the south-east corner: is the near bank in the way?
+  const seen = (x, z) => { for (let t = 0.2; t < 6; t += 0.2) if (height(x + 0.707 * t, z + 0.707 * t) > WATER + 0.745 * t) return 0; return 1 }
+  const X = n.x, Z = n.z; let best = -1; for (let i = -10; i <= 10; i += 2) for (let j = -10; j <= 10; j += 2) {
+    const x = X + i * 0.25, z = Z + j * 0.25; if (nodes.some((o) => o !== n && Math.hypot(o.x - x, o.z - z) < 2.2) || !stand(x, z, 2.5)) continue
+    let v = seen(x, z) * 2; for (let a = 0; a < 6.28; a += 0.7854) v += seen(x + Math.cos(a) * 0.9, z + Math.sin(a) * 0.9) * 0.25; const c = room(x, z), w = c * 3 + v - Math.hypot(i, j) * 0.05; if (w > best) { best = w; n.x = x; n.z = z; n.room = c }
+  }
+  let far = -1; for (let a = 0; a < 3.14; a += 0.2618) { const c = Math.min(room(n.x + Math.cos(a) * 0.8, n.z - Math.sin(a) * 0.8), room(n.x - Math.cos(a) * 0.8, n.z + Math.sin(a) * 0.8)); if (c > far) { far = c; n.way = a } }
+}
 function scatter(r, used, key) {
   const put = (m, x, z, s, rot = r() * 6.283) => { if (!decor.has(m)) decor.set(m, []); decor.get(m).push({ x, z, s, rot }) }, curios = []
   const DENSE = [0, 1, 0.95, 0.9, 0.62, 0.6, 0.6, 0.95]
@@ -262,6 +273,9 @@ function prune() {
   while (q.length) { const c = q.pop(); for (const d of [1, -1, SIZE, -SIZE]) { const k = c + d; if (k >= 0 && k < ok.length && !ok[k] && !BLOCK[k]) { ok[k] = 1; q.push(k) } } }
   const near = (o, R) => { for (let j = -R; j <= R; j += 0.5) for (let i = -R; i <= R; i += 0.5) if (Math.hypot(i, j) <= R && ok[Math.floor(o.z + j) * SIZE + Math.floor(o.x + i)]) return true }
   for (let i = nodes.length - 1; i >= 0; i--) if (!near(nodes[i], 1.6)) nodes.splice(i, 1)
+  // somewhere to stand: the middle of a tile you can walk to, just as the path-finder counts it
+  const stand = (x, z, R) => { for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const a = Math.floor(x) + i, b = Math.floor(z) + j; if (ok[b * SIZE + a] && Math.hypot(a + 0.5 - x, b + 0.5 - z) <= R) return true } return false }
+  for (const n of nodes) if (n.type.startsWith('fish')) moor(n, stand)
 }
 let made = false
 export function buildWorld() { if (made) return; made = true; layout(); pave(); carve(); populate(); prune(); for (let n = 1; n < 7; n++) setGate(n, false) }

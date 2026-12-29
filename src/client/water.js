@@ -1,22 +1,16 @@
 // Water and lava: smooth depth, ripples that catch the sun, light dancing in the shallows, foam lapping at the shore.
 import * as THREE from 'three'
-import { SIZE, WATER, height, zoneAt } from '../sim/world.js'
+import { WATER, height, zoneAt } from '../sim/world.js'
 import { mulberry32, smooth } from '../sim/rng.js'
 import { shared } from './assets.js'
+import { shore, N, SPAN, LAND } from './shore.js'
 import { LOOK, CHUNK } from './terrain.js'
 const C = (h) => new THREE.Color(h), P = LOOK.map((l) => l && { near: C(l.water[0]), deep: C(l.water[1]) }), SEA = C('#173a6a')
 /** What floats on it, by land: lava, ice, bog scum. */
 const TRAIT = [null, [0, 0, 0], [0, 0, 0], [0, 0, 1], [0, 0, 0], [0, 0, 0], [0, 1, 0], [1, 0, 0]]
-const SPAN = 10, LAND = 2
-/** How far every spot is from the shore, smoothed, so depth and foam follow the bank instead of the grid. */
+/** The distance to the shore as a picture the water can read, so depth and foam follow the bank instead of the grid. */
 function shoreMap() {
-  const N = 1024, S = SIZE / N, D = S * 1.414, wet = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) wet[j * N + i] = height((i + 0.5) * S, (j + 0.5) * S) < WATER ? 1 : 0
-  const far = (v) => { const d = new Float32Array(N * N); for (let k = 0; k < d.length; k++) d[k] = wet[k] === v ? 99 : 0
-    for (let j = 1; j < N; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (d[k]) d[k] = Math.min(d[k], d[k - 1] + S, d[k - N] + S, d[k - N - 1] + D, d[k - N + 1] + D) }
-    for (let j = N - 2; j >= 0; j--) for (let i = N - 2; i > 0; i--) { const k = j * N + i; if (d[k]) d[k] = Math.min(d[k], d[k + 1] + S, d[k + N] + S, d[k + N + 1] + D, d[k + N - 1] + D) } return d }
-  const a = far(1), b = far(0); let s = new Float32Array(N * N), t = new Float32Array(N * N); for (let k = 0; k < s.length; k++) s[k] = Math.max(-LAND, Math.min(SPAN - LAND, a[k] - b[k]))
-  for (let n = 0; n < 3; n++) { for (let k = 1; k < s.length - 1; k++) t[k] = (s[k - 1] + s[k] * 2 + s[k + 1]) / 4; for (let k = N; k < s.length - N; k++) s[k] = (t[k - N] + t[k] * 2 + t[k + N]) / 4 }
-  const o = new Uint8Array(N * N); for (let k = 0; k < o.length; k++) o[k] = ((s[k] + LAND) / SPAN) * 255
+  const s = shore(), o = new Uint8Array(N * N); for (let k = 0; k < o.length; k++) o[k] = ((s[k] + LAND) / SPAN) * 255
   const x = new THREE.DataTexture(o, N, N, THREE.RedFormat); x.minFilter = x.magFilter = THREE.LinearFilter; x.needsUpdate = true; return x
 }
 /** One tiling pattern: red is a net of bright lines, as light makes on a stream bed; green and blue are which way the ripples lean; alpha is cloudy noise. */

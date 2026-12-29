@@ -3,6 +3,7 @@ import { SIZE, WATER, height, zoneAt, ridge, roadDist, wetness } from '../sim/wo
 import { noise2, mulberry32, smooth } from '../sim/rng.js'
 import { grain } from './ground.js'
 import { shared } from './assets.js'
+import { shoreDist } from './shore.js'
 export const CHUNK = 32
 const C = (h) => new THREE.Color(h)
 /** Ground, path, rock and liquid colours, light and weather of each zone. */
@@ -24,7 +25,7 @@ const KIND = [null, [1, 0], [0.9, 0], [0.8, 0], [0.6, 0], [0, 1], [0, 0.35], [0.
 export function groundColor(x, z, out = new THREE.Color(), earth = null) {
   const zn = zoneSoft(x, z), p = P[zn], n = noise2(x * 0.13, z * 0.13), n2 = noise2(x * 0.5 + 40, z * 0.5), h = height(x, z), rd = roadDist(x, z)
   out.copy(p.g[0]).lerp(p.g[1], smooth(0.45, 0.8, n)).lerp(p.g[2], smooth(0.45, 0.15, n) * 0.85).lerp(p.g[1], smooth(0.7, 0.95, n2) * 0.5)
-  const bare = smooth(1.9, 0.9, rd + (n2 - 0.5) * 0.9) * 0.92, rk = ridge(x, z), late = (c) => { c.lerp(p.rock, smooth(0.12, 0.4, rk)); if (rk > 0.3) c.multiplyScalar(0.85 + n2 * 0.4); return c.lerp(p.sand, smooth(0.18, 0, h) * 0.8).lerp(p.deep, smooth(-0.3, -1.1, h) * 0.8) }
+  const path = smooth(1.9, 0.9, rd + (n2 - 0.5) * 0.9) * 0.92, bare = path && path * smooth(1.7, 3.6, -shoreDist(x, z) + (n2 - 0.5) * 1.2) /* paths peter out before they reach water */, rk = ridge(x, z), late = (c) => { c.lerp(p.rock, smooth(0.12, 0.4, rk)); if (rk > 0.3) c.multiplyScalar(0.85 + n2 * 0.4); return c.lerp(p.sand, smooth(0.18, 0, h) * 0.8).lerp(p.deep, smooth(-0.3, -1.1, h) * 0.8) }
   if (earth) { const soft = smooth(0.4, 0.1, rk) * smooth(-0.1, 0.15, h); late(earth.c.copy(p.dirt)); earth.w = bare; earth.grass = KIND[zn][0] * soft; earth.ripple = KIND[zn][1] * soft; return late(out) }
   return late(out.lerp(p.dirt, bare))
 }

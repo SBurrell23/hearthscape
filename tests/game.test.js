@@ -116,3 +116,8 @@ test('Old Mother Hydra reaches you wherever you shoot from, and rains twice the 
   assert.ok(acid >= 9 && Math.abs(acid - sore) <= 1, `${acid} spat, ${sore} landed`); assert.ok(rain >= 50, `${rain} pools in 30 seconds`); assert.ok(m.aggro); assert.equal(m.x, m.hx)
   m.spat = 0.2; g.settle(m); assert.equal(m.spat, 0)
 })
+test('every shoal lies in open water, and you can walk up and fish it', () => {
+  for (let z = 1; z < 8; z++) { const g = ready('fishing', 45, z), T = W.towns[z]; for (const m of g.mobs) m.dead = 1e9; assert.ok(g.byType['fish' + z].length >= 4)
+    for (const n of g.byType['fish' + z]) { assert.ok(n.room >= 0.7, `${n.id} has only ${n.room} m`); assert.ok(W.height(n.x, n.z) < W.WATER)
+      g.stop(); g.p.x = T.x; g.p.z = T.z + 4; g.p.hp = g.maxHp; assert.ok(g.use('gather', n.id), n.id); const had = g.p.xp.fishing; for (let i = 0; i < 2400 && g.p.xp.fishing === had; i++) g.step(0.05); assert.ok(g.p.xp.fishing > had, `${n.id} cannot be fished`) } }
+})
