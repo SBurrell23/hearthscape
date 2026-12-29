@@ -9,7 +9,7 @@ export const TALES = ['',
   'Seven hearths once burned in seven lands, and no king could rule without them. King Malvane put them out and wears their fire in his crown. You are the last of the hearthkeepers, the old family who could light one. The fires still know you.',
   'The elves of the Gloamwood have not spoken to outsiders since their hearth went cold. Something has webbed the south road shut, and the King pays it to stay.',
   'Goblins built Mudwallow twice, because it sank once. The King taxes them for the mud. They would like that to stop.',
-  'The dwarves of Kharn Dural forged the King\'s weapons and walls. Then he used those same weapons to drive them out of their own forge.',
+  'The dwarves of Kharn Dural forged the King\'s weapons and walls. Then he used those same weapons to drive them out.',
   'Under Sunscour Sands lies a pharaoh who sold the desert his sleep. The King bought it. Now the dead walk and the wells are guarded.',
   'Hjolmgard once had a pact with a dragon. The King broke it, and pointed the dragon at them.',
   'His own land is ash. His own people hide in a ruined chapel with one candle. This is where it ends.']
