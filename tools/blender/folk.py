@@ -95,10 +95,6 @@ def make(root):
         if w == 'torso': m.extrude([(-.24, .15, .48), (.24, .15, .48), (.42, .36, -.78), (0, .4, -.86), (-.42, .36, -.78)], (0, .03, 0), '#3a1a4a'); m.loft([(0, .02, .38, .27, .2), (0, .02, .5, .22, .19), (0, .04, .56, .16, .14)], 9, '#e8e0e8', wob=.14); m.orb((0, -.18, .28), .06, '#ff5a2a'); [m.limb([(e * .2, 0, .45), (e * .36, .02, .6), (e * .33, .05, .74)], [.06, .04, .004], 5, '#4a3a54') for e in (-1, 1)]
         else: m.loft([(0, -.1, .02, .11, .08), (0, -.12, .16, .12, .06), (0, -.1, .26, .1, .06)], 8, '#0c0810'); [m.orb((e * .055, -.19, .16), .034, '#ff7a2a') for e in (-1, 1)]; m.mat = METAL; [m.limb([polar(i * .785, .19, .28), polar(i * .785, .22, .44 + .1 * (i % 2 == 0)), polar(i * .785, .2, .5 + .14 * (i % 2 == 0))], [.035, .022, .003], 5, '#2a2430') for i in range(8)]; m.mat = VCOL
     P('b7', 'human', '#3a3440', '#b8b0b8', '#241c2c', '#c8a04a', '#1a141e', style='long', extra='armour', hold='sword', robe=True, s=1.8, more=malvane)
-    # Wick, a spark with opinions
-    root_ = empty('wick'); hips = empty('wick_hips', root_, (0, 0, .95)); m = Mesh(3); m.mat = LUME; m.loft([(0, 0, -.2, .05, .05, '#ff5a1a'), (0, 0, -.1, .16, .15, '#ff8a2a'), (0, 0, .06, .17, .16, '#ffb03a'), (.01, 0, .2, .11, .1, '#ffd05a'), (.03, 0, .32, .05, .05, '#ffe88a'), (.0, 0, .44, .005, .005)], 9, '#ffd05a', wob=.05); m.mat = VCOL; [m.blob((e * .06, -.15, .06), (.028, .02, .042), '#3a1408', '#3a1408', sub=1, wob=0) for e in (-1, 1)]; m.limb([(-.04, -.16, -.02), (0, -.165, -.04), (.04, -.16, -.02)], .009, 4, '#3a1408'); m.build('wick_torso', hips, **KW)
-    m = Mesh(4); m.orb((.05, 0, .02), .03, '#ffe88a'); m.build('wick_head', hips, (0, 0, .42), **KW)
-    for sd_, e in (('L', 1), ('R', -1)): m = Mesh(5); m.mat = LUME; m.limb([(0, 0, 0), (e * .1, -.02, .04), (e * .16, -.02, .14)], [.04, .035, .004], 5, '#ffa83a'); m.mat = VCOL; m.build('wick_wing' + sd_, hips, (e * .14, 0, 0), **KW)
     for i in range(1, 8): o = bpy.data.objects[f'smith{i}']; rename(o, f'smith{i}', f'np_s{i}')
     for r in 'ngariq':
         for i in range(1, 8): rename(bpy.data.objects[f'{r}{i}'], f'{r}{i}', f'np_{r}{i}')

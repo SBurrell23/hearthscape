@@ -93,7 +93,7 @@ export function partsOf(name) {
 }
 
 /** Render models to small pictures for the interface. */
-const TILT = [[/^i_(hatchet|pick|sickle|rod|snare)/, [0, 0.35, -0.7]], [/^i_(sword|staff)/, [0, 0.4, -0.75]], [/^i_bow/, [0, 1.1, -0.5]], [/^(np_|wick|h\d|s\d)/, [0, -0.45, 0]]]
+const TILT = [[/^i_(hatchet|pick|sickle|rod|snare)/, [0, 0.35, -0.7]], [/^i_(sword|staff)/, [0, 0.4, -0.75]], [/^i_bow/, [0, 1.1, -0.5]], [/^(np_|h\d|s\d)/, [0, -0.45, 0]]]
 export function renderIcons(names, size = 80) {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(size, size)
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40)

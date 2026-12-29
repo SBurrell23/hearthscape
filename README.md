@@ -1,6 +1,6 @@
 # Hearthscape
 
-A single-player, isometric adventure for the browser. Seven hearths once kept seven lands warm. King Malvane put them out and wears their fire as a crown. One spark got away, landed in your campfire, and will not stop talking.
+A single-player, isometric adventure for the browser. Seven hearths once kept seven lands warm. King Malvane put them out and wears their fire as a crown. You are the last of the hearthkeepers, the old family who could light them again.
 
 **Play it: https://sburrell23.github.io/hearthscape/**
 

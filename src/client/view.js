@@ -61,7 +61,7 @@ export class View {
 
   // -- moving things -------------------------------------------------------------------------------------------------------------
   actors() {
-    this.suit(); this.mote = new Rig('wick'); this.scene.add(this.mote.root); this.mp = new THREE.Vector3(this.game.p.x + 1, 2, this.game.p.z)
+    this.suit();
     this.npcs = W.npcs.map((n) => { const r = new Rig('np_' + n.id); r.root.position.set(n.x, W.height(n.x, n.z), n.z); r.root.rotation.y = n.dir; r.root.scale.setScalar(1.12); this.scene.add(r.root); return { n, r } })
     this.folk = W.walkers.map((n) => ({ n, x: n.x, z: n.z, tx: n.x, tz: n.z, wait: Math.random() * 6, r: null })); this.clerk = new Map(); this.shots = []
     this.stars = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: '#ffe04a', toneMapped: false })); m.position.set(Math.cos(i * 1.57) * 0.34, 0, Math.sin(i * 1.57) * 0.34); this.stars.add(m) } this.scene.add(this.stars)
@@ -100,8 +100,6 @@ export class View {
     this.stars.visible = G.stunned; if (G.stunned) { this.stars.position.set(p.x, y + 1.95, p.z); this.stars.rotation.y = T * 4 }
     const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
-    // Wick hovers at your shoulder
-    V.set(p.x - Math.sin(p.dir) * 0.7 + Math.cos(p.dir) * 0.95, y + 1.75 + Math.sin(T * 2) * 0.1, p.z - Math.cos(p.dir) * 0.7 - Math.sin(p.dir) * 0.95); this.mp.lerp(V, Math.min(1, dt * 4)); if (this.mp.distanceTo(V) > 12) this.mp.copy(V); this.mote.root.position.copy(this.mp); this.mote.root.rotation.y += Math.atan2(Math.sin(p.dir - this.mote.root.rotation.y), Math.cos(p.dir - this.mote.root.rotation.y)) * Math.min(1, dt * 5); this.mote.update(dt, {})
     const near = (o, r = this.bR ?? 40) => Math.hypot(o.x - p.x, o.z - p.z) < r && G.isSeen(o.x, o.z)
     for (const q of this.npcs) { q.r.root.visible = near(q.n); if (q.r.root.visible) { const d = Math.hypot(q.n.x - p.x, q.n.z - p.z); turn(q.r.root, d < 5 ? Math.atan2(p.x - q.n.x, p.z - q.n.z) : q.n.dir, dt * 4); q.r.update(dt, {}) } }
     this.stroll(dt, near); this.fires(dt)

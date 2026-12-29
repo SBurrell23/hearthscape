@@ -29,18 +29,18 @@ function title() {
 }
 function play(fresh) {
   screen(null); playing = true; $('#ui').classList.remove('quiet'); A.song('z' + game.zone); ui.refresh()
-  if (fresh) { ui.banner('Hearthvale', 'A tent, a cart, and a campfire that has started talking', ZONES[1].color); ui.msg('WICK: "Click the ground to walk, or use W A S D. Q and E turn the view."', 'lore'); ui.msg('WICK: "Follow the gold arrow. It always knows the next thing to do."', 'lore'); store() }
+  if (fresh) { ui.banner('Hearthvale', 'A tent, a cart, and a campfire that is nearly out', ZONES[1].color); ui.msg('Click the ground to walk, or use W A S D. Q and E turn the view.', 'lore'); ui.msg('Follow the gold arrow. It always points to the next thing to do.', 'lore'); store() }
 }
 function ending() {
   const f = game.f, h = Math.floor(f.wonAt / 3600), m = Math.floor((f.wonAt % 3600) / 60); A.song('end')
-  const d = screen(`<p class="gold">The fire goes home. Seven hearths burn, and nobody is wearing them.</p><h1 style="font-size:clamp(48px,8vw,96px)">Hearthscape is free</h1><p>${h} h ${m} min on the road. ${Object.values(f.tasks).filter((t) => t.s === 'done').length} of ${TASKS.length} fliers done, ${f.deaths} falls, ${Object.keys(f.studied).length} wonders seen, ${game.p.gold} gold in your purse, total level ${SKILL_IDS.reduce((a, k) => a + game.lv(k), 0)}.</p><p>WICK: "I could go home now. Or we could see what is over that hill."</p><button class="go" id="stay">Keep wandering</button><button id="ttl">Title screen</button>`)
+  const d = screen(`<p class="gold">The fire goes home. Seven hearths burn, and nobody is wearing them.</p><h1 style="font-size:clamp(48px,8vw,96px)">Hearthscape is free</h1><p>${h} h ${m} min on the road. ${Object.values(f.tasks).filter((t) => t.s === 'done').length} of ${TASKS.length} fliers done, ${f.deaths} falls, ${Object.keys(f.studied).length} wonders seen, ${game.p.gold} gold in your purse, total level ${SKILL_IDS.reduce((a, k) => a + game.lv(k), 0)}.</p><p>You could go home now. Or you could see what is over that hill.</p><button class="go" id="stay">Keep wandering</button><button id="ttl">Title screen</button>`)
   d.addEventListener('pointerdown', (e) => { if (e.target.id === 'stay') { view.zoomT = 8.2; ui.close(); view.dirty = true; play() } if (e.target.id === 'ttl') { store(); title() } }); store()
 }
 
 // -- what the rules tell us, shown and heard ---------------------------------------------------------------------------------
 const CHIP = { wood: ['#c89a6a', '#8a5a34'], ore: ['#c8a088', '#8a8a98'], gem: ['#ffd0e0', '#a8c8ff'], flint: ['#d0d0d8', '#70707c'], fib: ['#9ad868', '#e8e0c0'], crop: ['#ffb860', '#7ac858'], herb: ['#a8e070', '#e0a8ff'], fish: ['#c8f4ff', '#7ac8f0'], crit: ['#f0e0b0', '#c8a870'], ess: ['#c0e0ff', '#fff0b0'], folk: ['#ffd850', '#f0b830'], stall: ['#ffd850', '#f0b830'] }
 let hitT = 0
-const tip = (k, t) => { if (!game.f.tip[k]) { game.f.tip[k] = 1; ui.msg(`WICK: "${t}"`, 'lore') } }
+const tip = (k, t) => { if (!game.f.tip[k]) { game.f.tip[k] = 1; ui.msg(t, 'lore') } }
 function events() {
   const p = game.p, mob = (id) => game.mobById.get(id), top = (m) => W.height(m.x, m.z) + MOBS[m.type].h
   for (const e of game.events.splice(0)) switch (e.t) {
@@ -56,7 +56,7 @@ function events() {
     case 'hurt': if (e.n) { A.fx('hurt'); view.hero.flash = 0.25; $('#hurt').style.opacity = Math.min(0.75, 0.2 + e.n / game.maxHp); setTimeout(() => ($('#hurt').style.opacity = game.p.hp < game.maxHp * 0.3 ? 0.35 : 0), 160) } ui.heroSplat(view, 1.9, e.n ? '-' + e.n : 'dodge', e.n ? '#ff6a50' : '#a8d8ff'); if (p.hp < game.maxHp * 0.6) tip('eat', 'You are hurt. Press F to eat, and keep some roast fish on you.'); break
     case 'caught': A.fx('caught'); { const c = [...view.clerk.values()].sort((a, b) => a.root.position.distanceTo(view.hero.root.position) - b.root.position.distanceTo(view.hero.root.position))[0]; if (c) { c.angry = 2.4; c.play('swing') } } if (e.fine) setTimeout(() => ui.heroSplat(view, 2.4, `-${e.fine} gold`, '#ffb040'), 250); tip('caught', 'That happens. A higher Thieving level and a good cloak make it happen less.'); break
     case 'ward': A.fx('ward'); view.shake = 0.3; ui.banner(`Weak to ${STYLES[e.weak].weak}`, 'His ward has shifted', '#d08aff'); break
-    case 'town': ui.banner(ZONES[e.z].town, `Home of ${ZONES[e.z].folk}`, ZONES[e.z].color); if (e.z === 1) tip('town', 'Every town has a forge, a range, a workbench, an altar, a still, a bank and a board of fliers. And people. So many people.'); store(); break
+    case 'town': ui.banner(ZONES[e.z].town, `Home of ${ZONES[e.z].folk}`, ZONES[e.z].color); if (e.z === 1) tip('town', 'Every town has a forge, a range, a workbench, an altar, a still, a bank and a board of fliers.'); store(); break
     case 'rested': $('#ui').classList.add('sleep'); setTimeout(() => $('#ui').classList.remove('sleep'), 900); break
     case 'heal': ui.heroSplat(view, 1.9, '+' + e.n, '#9be36a'); break
     case 'death': { const m = mob(e.id), q = view.mobs.get(e.id); if (q) q.dying = 0.01; A.fx('death'); view.burst(m.x, top(m) * 0.7 + W.height(m.x, m.z) * 0.3, m.z, '#e8d8b0', 12, 3); if (MOBS[m.type].boss) { view.shake = 0.8; A.fx('built'); ui.banner(MOBS[m.type].name, 'Defeated') } break }
@@ -74,7 +74,7 @@ function events() {
     case 'task': if (e.s === 'done') { A.fx('task'); store() } break
     case 'order': A.fx('task'); break
     case 'beamed': view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#ffd890', 22, 3); store(); break
-    case 'died': hold = null; view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You fell', e.lost ? 'Wick dragged you to a hearth. Your materials are in a marked heap where you dropped them.' : 'Wick dragged you to a hearth.', '#ff8a70'); store(); break
+    case 'died': hold = null; view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You fell', e.lost ? 'The hearthfire pulled you home. Your materials are in a marked heap where you dropped them.' : 'The hearthfire pulled you home.', '#ff8a70'); store(); break
     case 'won': { const c = clock(game.time); game.time += (c.dark ? c.left : c.left + (DAWN - NIGHTFALL) * DAY) - 24 } A.song(null); A.fx('dawn'); $('#ui').classList.add('quiet'); playing = false; view.release(ending); break
   }
 }

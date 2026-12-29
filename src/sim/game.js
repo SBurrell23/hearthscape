@@ -65,7 +65,7 @@ export class Game {
   spend(id, n) { if (id === 'gold') { this.p.gold -= n; return } n = this.takePack(id, n); if (n) { this.p.bank[id] -= n; if (this.p.bank[id] <= 0) delete this.p.bank[id] } }
   /** The camp you are standing in, or 0. */
   get atTown() { for (let z = 1; z < 8; z++) if (Math.hypot(W.towns[z].x - this.p.x, W.towns[z].z - this.p.z) < W.TOWN_R + 1) return z; return 0 }
-  /** What crafting can use: Wick fetches materials from the bank, wherever you are. */
+  /** What crafting can use: the hearths pass materials from the bank, wherever you are. */
   has(id) { return id === 'gold' ? this.p.gold : this.inPack(id) + (this.p.bank[id] ?? 0) }
   tier(slot) { const g = this.p.gear[slot]; return g ? ITEMS[g].tier : 0 }
   get armour() { return ['body', 'helm', 'cloak'].reduce((a, s) => a + (this.p.gear[s] ? ITEMS[this.p.gear[s]].armour : 0), 0) }
@@ -159,7 +159,7 @@ export class Game {
   fetch(id, n = 9999) { if (!this.atTown) return; const k = Math.min(n, this.p.bank[id] ?? 0), l = k - this.add(id, k, true); this.p.bank[id] -= l; if (this.p.bank[id] <= 0) delete this.p.bank[id] }
   storeAll() { for (const id of new Set(this.p.pack.map((s) => s.id))) if (!['food', 'potion', 'key', 'gear', 'ammunition'].includes(ITEMS[id].kind)) this.store(id) }
   travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.4 }; this.emit('sound', { s: 'beam' }); return true }
-  recall() { if (!this.f.home) { this.say('Light a hearth first: Wick can only take you home to one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`Wick is resting: ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
+  recall() { if (!this.f.home) { this.say('Light a hearth first: you can only return to a lit one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`You can recall again in ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
   get nearPortal() { for (let z = 1; z < 8; z++) if (this.f.hearths[z] && dist(W.towns[z].slots.portal, this.p) < 3) return z; return 0 }
   accept(id) { const t = TASK[id]; if (this.f.tasks[id] || this.atTown !== t.zone) return false; this.f.tasks[id] = { s: 'on', n: 0 }; this.emit('task', { id, s: 'on' }); this.checkTasks(); return true }
   turnIn(id) {
