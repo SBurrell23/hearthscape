@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { spawn } from './assets.js'
-import { at, CUTS, CAST, SPELL, sweep, charge } from './strike.js'
+import { at, CHOP, CUTS, CAST, SPELL, sweep, charge } from './strike.js'
 const THIGH = 0.4, SHIN = 0.36, LEG = THIGH + SHIN
 /** Hip and knee angles that put the ankle z ahead of the hip with the hip lowered by c. */
 const reach = (z, c) => { const y = LEG - c, D = Math.min(LEG - 0.002, Math.hypot(y, z)), a = Math.acos((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D)), b = Math.acos((SHIN * SHIN + D * D - THIGH * THIGH) / (2 * SHIN * D)); return [-Math.atan2(z, y) - a, a + b] }
@@ -87,7 +87,10 @@ export class Rig {
         const up = seg(t, 0.35, 0.72), dn = seg(t, 0.78, 0.92), lift = up - dn, bump = dn * (1 - seg(t, 0.92, 1)), plant = (zf, zb, c) => { c = Math.max(c, LEG - Math.sqrt(LEG * LEG * 0.985 - Math.max(zf * zf, zb * zb))); [lL, kL] = reach(zf, c); [lR, kR] = reach(-zb, c); wide = 0.13; hY = hx = hz = 0; tz = 0 }
         /** Both feet flat on the ground, one ahead of the other: a bends the front knee, b the back one. */
         const stance = (a, b) => plant(THIGH * Math.sin(a) - SHIN * Math.sin(a * 0.5), THIGH * Math.sin(b * 0.4) + SHIN * Math.sin(b * 1.0), 0.03 + a * 0.08 + b * 0.05)
-        if (m === 'chop') { stance(0.3 - lift * 0.1 + bump * 0.12, 0.35 + lift * 0.1); ty = 0.65 * lift - 0.35; hip = [0, ty * 0.35, 0]; aR = [-0.9 - 1.0 * lift, 0, -0.35 * lift]; fR = -0.9 * lift - 0.2; aL = [-0.9 - 0.8 * lift, 0, -0.35]; fL = -0.75; tx = 0.24 - 0.26 * lift + bump * 0.12; tz = -0.1 * lift; hx = -0.1; hY = -ty * 0.8 }
+        if (m === 'chop' && this.held) {
+          const r = at(CHOP, t, this.row ??= []), fast = t > 0.8 || t < 0.05; fwd = r[14]; plant(0.27 - fwd, 0.27 + fwd, r[15]); fwd += Math.max(0, Math.min(0.5, (s.gap ?? 0) - 1.15)) /* stand up close, however far off the click left you */; tx = r[12]; ty = r[13]; hip = [0, ty * 0.4, 0]; hY = -ty * 0.85; hx = -tx * 0.5; quick = fast ? 2.6 : 1
+          arms = { R: V5.set(r[0], r[1], r[2] + fwd), L: V6.set(r[9], r[10], r[11] + fwd), dir: V8.set(r[3], r[4], r[5]), edge: V9.set(r[6], r[7], r[8]), k: 1 - (fast ? 0.2 : 0.74) ** (dt * 60) }
+        }
         if (m === 'mine') { stance(0.35 - lift * 0.2 + bump * 0.15, 0.4 - lift * 0.15); aR = [-0.7 - 1.9 * lift, 0, 0.1]; fR = -0.8 * lift - 0.15; aL = [-0.7 - 1.7 * lift, 0, -0.35]; fL = -0.5 - 0.5 * lift; tx = 0.42 - 0.52 * lift + bump * 0.12; hx = -0.25 + 0.2 * lift; ty = 0.12 * lift }
         if (m === 'pick' || m === 'fix') { const q = Math.sin(T * (m === 'fix' ? 11 : 5)) * 0.2; lL = -1.25; kL = 1.6; lR = -0.35; kR = 1.6; wide = 0.1; tx = 0.5 + q * 0.12; ty = q * 0.4; aR = [-1.1 + q, 0, 0.1]; aL = [-1.0 - q, 0, -0.1]; fR = -0.5 - q * 0.8; fL = -0.5 + q * 0.8; hx = -0.1; hY = -ty; hz = tz = 0 }
         if (m === 'fish') { const cast = seg(t, 0.72, 0.85) * (1 - seg(t, 0.9, 1)), q = Math.sin(T * 2.1) * 0.05; stance(0.28 - cast * 0.12, 0.25 + cast * 0.25); aR = [-0.85 - 0.8 * cast + q, 0, 0]; fR = -0.4 - 0.5 * cast; aL = [-0.8 - 0.5 * cast + q, 0, -0.3]; fL = -0.85; tx = 0.12 + q - 0.3 * cast; ty = -0.12 + 0.25 * cast; hx = 0.08 }
@@ -133,7 +136,7 @@ export class Rig {
       const sole = (l, n) => Math.max(-0.95, Math.min(0.6, -(l + n) * (s.moving ? mix(flat, 0.35, seg(n, 0.4, 1.1)) : 1))); this.set('footL', sole(lL, kL), 0, hip[2] - wide, k); this.set('footR', sole(lR, kR), 0, hip[2] + wide, k); if (this.cloth) this.drape(lL - hip[0], kL, lR - hip[0], kR, k)
       this.body.position.z += (fwd * this.size - this.body.position.z) * Math.min(1, k * quick)
       this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], Math.min(1, k * quick)); this.set('head', hx, hY, hz, soft); if (bow) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('L', bow.L, V7.set(0.5, -1, 0), Math.min(1, k * 1.5)); this.grab('R', bow.R, V7.set(-0.55, 0.12, -1), Math.min(1, k * 1.8)) } else if (arms) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('R', arms.R, V7.set(-0.7, -0.6, -0.35), arms.k); this.point(arms.dir, arms.edge, arms.k); if (up2 > 0) { this.set('armL', ...aL, k); this.set('foreL', fL, 0, -0.07, k) } else this.grab('L', arms.L, V7.set(0.7, -0.6, -0.25), arms.k) } else { this.set('armL', ...aL, k); this.set('armR', ...aR, Math.min(1, k * quick)); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' || m === 'snare' ? Math.min(1, k * quick) : soft) }
-      if (this.blade || this.arc) { if (arms && this.blade) { if (!this.arc) this.root.add((this.arc = sweep())); this.arc.trace(arms.rows, arms.x, this.blade, this.size) } else if (this.arc) this.arc.visible = false }
+      if (this.blade || this.arc) { if (arms?.rows && this.blade) { if (!this.arc) this.root.add((this.arc = sweep())); this.arc.trace(arms.rows, arms.x, this.blade, this.size) } else if (this.arc) this.arc.visible = false }
       if (this.glow) this.glow.set(arms?.gather ?? 0, arms && arms.x >= 0 ? arms.x : 9, T)
       if (this.held && !this.upright && !arms) { this.wrist += (wrist - this.wrist) * Math.min(1, k * quick); this.held.quaternion.setFromEuler(E.set(this.wrist, 0, 0)).multiply(this.grip) }
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide * this.size - j.hips.position.x) * k

@@ -144,7 +144,7 @@ export class View {
     if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'; if (G.lock) { mode = 'steal'; tool = null } if (G.stunned) { mode = 'stun'; tool = null }
     if (this.pet.update(dt, p, p.gear.pet ?? null, G.speed, this.yaw)) this.burst(this.pet.x, W.height(this.pet.x, this.pet.z) + 0.4, this.pet.z, '#ffe8b0', 8, 1.6)
     this.stars.visible = G.stunned; if (G.stunned) { this.stars.position.set(p.x, y + 1.95, p.z); this.stars.rotation.y = T * 4 }
-    const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
+    const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'potion', moving: p.moving, turn: da, gap: mode === 'chop' ? Math.hypot(A.o.x - p.x, A.o.z - p.z) : 0, mode, t: A && !A.go ? A.t / G.cycle : 0, style: p.style })
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); if (this.fp) shared.uHero.value.x = 1e5; this.lamp.position.set(p.x, y + 2.4, p.z)
     const near = (o, r = this.bR ?? 40) => Math.hypot(o.x - p.x, o.z - p.z) < r && G.isSeen(o.x, o.z)
     for (const q of this.npcs) { q.r.root.visible = near(q.n); if (q.r.root.visible) { const d = Math.hypot(q.n.x - p.x, q.n.z - p.z); turn(q.r.root, d < 5 ? Math.atan2(p.x - q.n.x, p.z - q.n.z) : q.n.dir, dt * 4); q.r.update(dt, {}) } }
