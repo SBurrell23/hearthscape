@@ -375,13 +375,25 @@ export class Game {
     return g
   }
   recipeNext(id) { const r = RECIPES[id]; if (r.build) return this.blocker(id)?.startsWith('Already') ? null : this.make(id, 1, 0); return ITEMS[id].kind === 'gear' && this.owns(id) ? null : this.make(id, 1, 0) }
+  /** Everything still to be found or made for a job, right down to the raw materials, after using up what you have. */
+  shopping(cost) {
+    const short = {}, left = {}, add = (id, n, deep) => {
+      if (id === 'gold' || deep > 14) return; left[id] ??= this.count(id); const use = Math.min(left[id], n); left[id] -= use; n -= use; if (n <= 0) return
+      short[id] = (short[id] ?? 0) + n; const r = RECIPES[id]; if (!r) return; const t = Math.ceil(n / r.n); left[id] += t * r.n - n; for (const [k, c] of Object.entries(r.cost)) add(k, c * t, deep + 1)
+    }; for (const [k, n] of Object.entries(cost)) add(k, n, 0); return short
+  }
+  /** One step of a bigger job, asking for enough for the whole of it, so that you do not have to come back for more. */
+  inFull(q, cost) {
+    if (!q?.many || q.train) return q; const short = this.shopping(cost), t = q.do === 'craft' ? Math.ceil((short[q.id] ?? 0) / RECIPES[q.id].n) * RECIPES[q.id].n : short[q.item] ?? 0; if (t <= q.many || (q.do === 'craft' && this.canTimes(q.id) * RECIPES[q.id].n < t)) return q
+    return { ...q, many: t, text: q.text.replace(q.many, t), ...(q.do === 'craft' ? { times: t / RECIPES[q.id].n } : q.need ? { need: { item: q.item, n: this.count(q.item) + t } } : {}) }
+  }
   storyNext(s) {
     const g = s.goal, [a, b] = this.progress(g, this.f.count), low = this.missing(s), first = g.kill?.startsWith('b') || g.gate
     if (low.length && (first || a >= b)) { if (g.gate) { const pre = this.needItem('key' + g.gate, 1, 0); if (pre) return pre } return this.train(low[0][0], low[0][1]) }
     if (a >= b) return null
     if (g.item) return this.needItem(g.item, g.n, 0); if (g.hearth) return this.make('hearth' + g.hearth, 1, 0); if (g.oath) return this.make('oath' + g.oath, 1, 0)
     if (g.dawn) return this.make({ melee: 'sword8', ranging: 'bow8', magic: 'staff8' }[this.p.style], 1, 0)
-    if (g.kill) return this.provisions(g.kill) ?? this.hunt(g.kill, g.style); if (g.rob) return this.pickFrom(g.rob, 0); if (g.talk) return this.visit(g.talk, `Talk to ${NPCS[g.talk].name}`)
+    if (g.kill) return this.provisions(g.kill) ?? this.hunt(g.kill, g.style); if (g.rob) return this.pickFrom(g.rob, 0, undefined, b - a); if (g.talk) return this.visit(g.talk, `Talk to ${NPCS[g.talk].name}`)
     if (g.tasks) { const mine = TASKS.filter((t) => t.zone === g.tasks && this.f.tasks[t.id]?.s !== 'done'), on = mine.filter((t) => this.f.tasks[t.id]?.s === 'on'); if (on.length < b - a) return this.asker(g.tasks); return this.taskNext(on[0]) }
     if (g.gate) { const q = this.needItem('key' + g.gate, 1, 0); return q ?? { do: 'gate', id: g.gate, ...this.pt(W.GATES[g.gate]), text: `Open the way to ${ZONES[g.gate + 1].name}` } }
     if (g.crown) return { do: 'crown', ...this.pt(W.towns[1].slots.hearth), text: 'Carry the Hollow Crown to the hearth of Thistlewick' }
@@ -393,7 +405,7 @@ export class Game {
   taskNext(t) {
     const q = this.f.tasks[t.id], g = t.goal; if (q?.s === 'done') return null; if (!q) return this.visit(t.npc, `Ask ${NPCS[t.npc].name} about a quest`)
     if (g.deliver) return this.needItem(g.deliver, g.n, 0) ?? this.visit(t.npc, `Bring ${g.n} ${nameOf(g.deliver)} to ${NPCS[t.npc].name}`)
-    if (g.kill) return this.hunt(g.kill); if (g.gather || g.rob) return this.needing(this.pickFrom(g.gather ?? g.rob, 0), { task: t.id, n: g.n }); if (g.visit) return this.visit(g.visit, `Find ${NPCS[g.visit].name} in ${ZONES[NPCS[g.visit].zone].town}`)
+    if (g.kill) return this.hunt(g.kill); if (g.gather || g.rob) return this.needing(this.pickFrom(g.gather ?? g.rob, 0, undefined, g.n - q.n), { task: t.id, n: g.n }); if (g.visit) return this.visit(g.visit, `Find ${NPCS[g.visit].name} in ${ZONES[NPCS[g.visit].zone].town}`)
     const near = (l) => l.sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]
     if (g.study) { const l = near(W.landmarks.filter((o) => o.zone === g.study && o.study && !this.f.studied[o.id] && !(!this.f.kills['b' + g.study] && o.id === W.LANDMARKS[g.study][0]))); return l && { do: 'study', id: l.id, ...this.pt(l), text: `Look closely at ${W.LM_NAME[l.id]}` } }
     if (g.boxes) { const l = near(W.boxes.filter((o) => o.zone === g.boxes && !this.f.boxes[o.id])); return l && { do: 'box', id: l.id, ...this.pt(l), text: 'Open a royal strongbox' } }
@@ -419,23 +431,23 @@ export class Game {
     let b = null, bd = 1e9; for (const m of this.mobs) if (m.type === type) { const d = dist(m, this.p) + (m.dead ? 60 : 0); if (d < bd) { bd = d; b = m } }
     return { do: 'fight', id: b.id, mob: type, style: st, ...this.pt(b), text: `Defeat ${M.boss ? M.name : `a ${M.name.toLowerCase()}`}${style ? ` with ${STYLES[style].weak}` : ''}` }
   }
-  pickFrom(type, depth, item) {
+  pickFrom(type, depth, item, many = 0) {
     const d = NODES[type], g = GATHER[d.kind]
     if (this.lv(d.skill) < d.level) return this.train(d.skill, d.level, depth + 1)
     if (g.tool && this.tier(g.tool) < d.tier) { const T = [d.tier, d.tier + 1].find((t) => RECIPES[g.tool + t]); return this.make(g.tool + T, 1, depth + 1) }
-    const n = this.nearest(type) ?? this.byType[type].reduce((a, b) => (a.back < b.back ? a : b)); return { do: 'gather', id: n.id, type, skill: d.skill, ...this.pt(n), text: item === 'gold' ? 'Earn gold: sell goods, do quests, or pick pockets' : `${g.verb} ${d.kind === 'folk' ? 'a ' : ''}${d.name.toLowerCase()}${item && nameOf(item) !== d.name ? ` for ${nameOf(item).toLowerCase()}` : ''}` }
+    const n = this.nearest(type) ?? this.byType[type].reduce((a, b) => (a.back < b.back ? a : b)); return { do: 'gather', id: n.id, type, skill: d.skill, ...this.pt(n), item, many, text: item === 'gold' ? `Earn ${many} more gold: sell goods, do quests, or pick pockets` : d.skill === 'thieving' ? `${g.verb} ${d.kind === 'folk' ? 'a ' : ''}${d.name.toLowerCase()}${many ? ` (${many} to go)` : ''}` : item && nameOf(item) !== d.name ? `${g.verb} ${d.name.toLowerCase()} for ${many ? many + ' ' : ''}${nameOf(item).toLowerCase()}` : `${g.verb} ${many ? many + ' ' : ''}${d.name.toLowerCase()}` }
   }
   /** Notes on a gathering job what it is for, so you can stop when you have it. The innermost reason wins. */
   needing(q, need) { return q?.do === 'gather' && !q.need ? { ...q, need } : q }
-  needItem(id, n, depth) { return this.needing(this.findItem(id, n, depth), { item: id, n }) }
+  needItem(id, n, depth) { const q = this.needing(this.findItem(id, n, depth), { item: id, n }); return depth ? q : this.inFull(q, { [id]: n }) }
   findItem(id, n, depth) {
-    if (this.count(id) >= n) return null; if (depth > 14) return null
-    if (RECIPES[id]) return this.make(id, Math.ceil((n - this.count(id)) / RECIPES[id].n), depth + 1)
-    if (id === 'gold') { const q = n - this.p.gold > 25 && this.paidWork(); if (q) return { ...q, text: `Earn gold with a quest. ${q.text}` }; const best = Object.values(NODES).filter((d) => d.kind === 'folk' && d.zone <= this.reachZone && d.level <= this.lv('thieving')).sort((a, b) => b.zone - a.zone)[0]; return this.pickFrom(best.id, depth, id) }
+    const short = n - this.count(id); if (short <= 0) return null; if (depth > 14) return null
+    if (RECIPES[id]) return this.make(id, Math.ceil(short / RECIPES[id].n), depth + 1)
+    if (id === 'gold') { const q = n - this.p.gold > 25 && this.paidWork(); if (q) return { ...q, many: 0, text: `Earn ${short} more gold with a quest. ${q.text}` }; const best = Object.values(NODES).filter((d) => d.kind === 'folk' && d.zone <= this.reachZone && d.level <= this.lv('thieving')).sort((a, b) => b.zone - a.zone)[0]; return this.pickFrom(best.id, depth, id, short) }
     const src = SOURCES[id] ?? [], can = src.filter((s) => (s.node ? NODES[s.node].zone : MOBS[s.mob].zone) <= this.reachZone)
-    const nodes = can.filter((s) => s.node && this.lv(NODES[s.node].skill) >= NODES[s.node].level); if (nodes.length) { let b = null, bd = 1e9; for (const s of nodes) { const q = this.nearest(s.node); if (q && this.eta(q) < bd) { bd = this.eta(q); b = s.node } } return this.pickFrom(b ?? nodes[0].node, depth, id) }
-    const mobs = can.filter((s) => s.mob).sort((a, b) => MOBS[a.mob].level - MOBS[b.mob].level); if (mobs.length) return this.hunt((mobs.findLast((s) => MOBS[s.mob].level <= this.lv('combat') + 1 && !MOBS[s.mob].boss) ?? mobs[0]).mob)
-    if (can.length) return this.pickFrom(can[0].node, depth, id); return { do: 'none', x: this.p.x, z: this.p.z, text: `${nameOf(id)} is found in a later zone` }
+    const nodes = can.filter((s) => s.node && this.lv(NODES[s.node].skill) >= NODES[s.node].level); if (nodes.length) { let b = null, bd = 1e9; for (const s of nodes) { const q = this.nearest(s.node); if (q && this.eta(q) < bd) { bd = this.eta(q); b = s.node } } return this.pickFrom(b ?? nodes[0].node, depth, id, short) }
+    const mobs = can.filter((s) => s.mob).sort((a, b) => MOBS[a.mob].level - MOBS[b.mob].level); if (mobs.length) { const q = this.hunt((mobs.findLast((s) => MOBS[s.mob].level <= this.lv('combat') + 1 && !MOBS[s.mob].boss) ?? mobs[0]).mob); return q.do === 'fight' ? { ...q, item: id, many: short, text: `${q.text} for ${short} ${nameOf(id).toLowerCase()}` } : q }
+    if (can.length) return this.pickFrom(can[0].node, depth, id, short); return { do: 'none', x: this.p.x, z: this.p.z, text: `${nameOf(id)} is found in a later zone` }
   }
   /** A quest worth doing for the money: one you have, or one somebody near is waiting to give you, that you are already good enough for. */
   paidWork() {
@@ -448,9 +460,9 @@ export class Game {
     if (this.lv(r.skill) < r.level) return this.train(r.skill, r.level, depth + 1)
     if (r.at && !r.build && !this.stationsOf(r.at).length) return this.visit('n1', 'Follow the road to Thistlewick: it has a ' + STATIONS[r.at].name.toLowerCase())
     if (r.build === 'oath' && !this.f.hearths[+id.at(-1)]) return this.make('hearth' + id.at(-1), 1, depth + 1)
-    const cost = Object.entries(r.cost).sort((a, b) => (a[0] === 'gold') - (b[0] === 'gold') || (RECIPES[b[0]] ? 1 : 0) - (RECIPES[a[0]] ? 1 : 0)); for (const [k, n] of cost) { const s = this.needItem(k, n * times, depth + 1); if (s) return s }
+    const cost = Object.entries(r.cost).sort((a, b) => (a[0] === 'gold') - (b[0] === 'gold') || (RECIPES[b[0]] ? 1 : 0) - (RECIPES[a[0]] ? 1 : 0)); for (const [k, n] of cost) { const s = this.needItem(k, n * times, depth + 1); if (s) return depth ? s : this.inFull(s, r.cost) }
     const at = r.build ? this.siteOf(id) : r.at ? this.stationsOf(r.at).sort((a, b) => this.eta(a) - this.eta(b))[0] : null
-    return { do: 'craft', id, times, build: !!r.build, x: at?.x ?? this.p.x, z: at?.z ?? this.p.z, here: !at, text: r.build === 'hearth' ? `Light the ${nameOf(id)}` : r.build ? `Swear ${nameOf(id)} at the hearth` : `Make ${nameOf(id).toLowerCase()}${at ? ` at ${/^[aeiou]/i.test(STATIONS[r.at].name) ? 'an' : 'a'} ${STATIONS[r.at].name.toLowerCase()}` : ` (${SKILLS[r.skill].name} skill)`}` }
+    const many = r.build ? 0 : times * r.n, q = { do: 'craft', id, times, many, build: !!r.build, x: at?.x ?? this.p.x, z: at?.z ?? this.p.z, here: !at, text: r.build === 'hearth' ? `Light the ${nameOf(id)}` : r.build ? `Swear ${nameOf(id)} at the hearth` : `Make ${many > 1 ? many + ' ' : ''}${nameOf(id).toLowerCase()}${at ? ` at ${/^[aeiou]/i.test(STATIONS[r.at].name) ? 'an' : 'a'} ${STATIONS[r.at].name.toLowerCase()}` : ` (${SKILLS[r.skill].name} skill)`}` }; return q
   }
   train(skill, level, depth = 0) {
     const L = this.lv(skill), tag = (g) => g && { ...this.needing(g, { skill, level }), train: skill, level, text: g.train ? g.text : `${g.text} (${skillName(skill)} ${L}${level < 99 ? ` → ${level}` : ''})` }; if (depth > 14) return null
