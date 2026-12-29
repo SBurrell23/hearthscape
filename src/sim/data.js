@@ -34,10 +34,10 @@ export const levelOf = (xp) => { let l = 1; while (l < MAX_LEVEL && xp >= TOTAL[
 export const ZONES = [null,
   { id: 1, name: 'Hearthvale', theme: 'Green meadows, old oaks and unpaid taxes', color: '#8ad05a', town: 'Thistlewick', folk: 'farmers and halflings' },
   { id: 2, name: 'The Gloamwood', theme: 'A moonlit forest where the elves keep quiet', color: '#8aa8f8', town: 'Silverbough', folk: 'elves' },
-  { id: 3, name: 'The Drownmoor', theme: 'Bog, reeds and very proud goblins', color: '#b8c04a', town: 'Mudwallow', folk: 'goblins' },
-  { id: 4, name: 'The Anvil Peaks', theme: 'Autumn highlands over the dwarven deeps', color: '#f09a4a', town: 'Kharn Dural', folk: 'dwarves' },
+  { id: 3, name: 'Drownmoor Bog', theme: 'Mist, reeds and very proud goblins', color: '#b8c04a', town: 'Mudwallow', folk: 'goblins' },
+  { id: 4, name: 'Anvil Peaks', theme: 'Autumn highlands over the dwarven deeps', color: '#f09a4a', town: 'Kharn Dural', folk: 'dwarves' },
   { id: 5, name: 'The Sunscour', theme: 'Dunes, date palms and buried kings', color: '#f4d070', town: 'Qasira', folk: 'hobgoblins' },
-  { id: 6, name: 'The Frostmarch', theme: 'Snow, silence and one large dragon', color: '#a8dcf8', town: 'Hjolmgard', folk: 'northern giants' },
+  { id: 6, name: 'Frostmarch Tundra', theme: 'Snow, silence and one large dragon', color: '#a8dcf8', town: 'Hjolmgard', folk: 'northern giants' },
   { id: 7, name: 'Kingsreach', theme: "The Hollow King's own land, black and burning", color: '#e0506a', town: 'Lastlight', folk: 'the last rebels' },
 ]
 
@@ -68,7 +68,7 @@ Z.forEach((z) => { item('rune' + z, N.ess[z - 1].replace('essence', 'rune'), 'am
 export const BUFFS = { swift: ['Swift', 'You move 15% faster', '#8af0c0'], guard: ['Guarded', 'You take 25% less damage', '#c8f04a'], focus: ['Focused', 'You work faster and earn 20% more xp', '#ffb0f0'], fury: ['Fury', 'You deal 25% more damage', '#ff7a2a'], stone: ['Stoneblood', 'You take 35% less damage', '#a8e8ff'], phoenix: ['Phoenix', 'More damage, speed and xp', '#ffe06a'], rested: ['Rested', 'You earn 10% more xp', '#a8c8ff'] }
 ;[['Healing salve', { heal: 10 }], ['Fleetfoot tonic', { buff: 'swift', secs: 180 }], ['Bogskin brew', { buff: 'guard', secs: 180, heal: 20 }], ["Scholar's draught", { buff: 'focus', secs: 240 }], ['Firebreath tonic', { buff: 'fury', secs: 180, heal: 30 }], ['Stoneblood draught', { buff: 'stone', secs: 180, heal: 40 }], ['Phoenix elixir', { buff: 'phoenix', secs: 240, heal: 60 }]].forEach(([n, m], i) => item('potion' + (i + 1), n, 'potion', i + 1, VAL[i + 1] * 4, m))
 for (const [id, n, z, v] of [['rope', 'Rope', 1, 5], ['nails', 'Nails', 1, 3], ['lantern', 'Moon lantern', 2, 34], ['moonsilk', 'Moonsilk', 2, 26], ['tar', 'Bog tar', 3, 32], ['weave', 'Hemp cloth', 3, 30], ['cog', 'Dwarven cog', 4, 60], ['lens', 'Topaz lens', 4, 78], ['tapestry', 'Sun tapestry', 5, 120], ['sunoil', 'Sun oil', 5, 80], ['ward', 'Frost ward', 6, 190], ['sigil', 'Dawn sigil', 7, 300]]) item(id, n, 'part', z, v)
-for (const [id, n, z, d] of [['key1', 'Forged travel writ', 1, "Gets you through the King's toll gate."], ['key2', 'Webshears', 2, 'Cuts the great web on the road to the Drownmoor.'], ['key3', 'Goblin blasting keg', 3, 'Clears the rockslide below the Anvil Peaks. Stand back.'], ['key4', 'Master key', 4, 'Opens the sealed dwarven door to the desert.'], ['key5', 'Sunlamp', 5, 'Melts the ice wall of the Frostmarch.'], ['key6', 'Dragonfire horn', 6, 'Breaks the ward on the Black Gate.']]) item(id, n, 'key', z, 0, { note: d })
+for (const [id, n, z, d] of [['key1', 'Forged travel writ', 1, "Gets you through the King's toll gate."], ['key2', 'Webshears', 2, 'Cuts the great web on the road to Drownmoor Bog.'], ['key3', 'Goblin blasting keg', 3, 'Clears the rockslide below Anvil Peaks. Stand back.'], ['key4', 'Master key', 4, 'Opens the sealed dwarven door to the desert.'], ['key5', 'Sunlamp', 5, 'Melts the ice wall of Frostmarch Tundra.'], ['key6', 'Dragonfire horn', 6, 'Breaks the ward on the Black Gate.']]) item(id, n, 'key', z, 0, { note: d })
 item('satchel', 'Leather satchel', 'key', 1, 0, { note: 'Seven more pack slots.', price: 300 }); item('haversack', "Traveller's haversack", 'key', 4, 0, { note: 'Seven more pack slots.', price: 1800 })
 
 // -- companions: one for sale in each land, and one at a time comes along ------------------------------------------------------

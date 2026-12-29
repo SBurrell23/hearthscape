@@ -1,4 +1,4 @@
-"""The Frostmarch: snow on everything, and quite a lot under it."""
+"""Frostmarch Tundra: snow on everything, and quite a lot under it."""
 from wild import *
 BK, F1, F2, SN = '#4a3a38', '#2a5a5e', '#5a9a94', '#f4f8ff'; I1, I2 = '#7ab8e8', '#e8f8ff'; S1, S2 = '#5a6680', '#a8b8d0'
 

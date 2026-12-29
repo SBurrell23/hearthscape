@@ -44,7 +44,7 @@ export const STORY = [
   S('iron2', 2, 'Iron tools', 'Forge an iron pickaxe.', { item: 'pick3', n: 1 }, { mining: 10 }),
   S('weaver', 2, 'The Weaver', 'She has webbed the south road shut. Bring an iron sword and some food, and stay out of the red.', { kill: 'b2', n: 1 }, { combat: 11, cooking: 9 }),
   S('shears', 2, 'Webshears', 'Forge shears around the Weaver\'s fang.', { item: 'key2', n: 1 }, { smithing: 11 }),
-  S('gate2', 2, 'Cut the great web', 'Cut the web and wade into the Drownmoor.', { gate: 2 }, { fishing: 9, runecraft: 8, alchemy: 8, thieving: 7 }),
+  S('gate2', 2, 'Cut the great web', 'Cut the web and wade into Drownmoor Bog.', { gate: 2 }, { fishing: 9, runecraft: 8, alchemy: 8, thieving: 7 }),
 
   S('hearth3', 3, 'Damp wood', 'Everything here is wet, including the firewood. Light the hearth of Mudwallow anyway.', { hearth: 3 }),
   S('grizzlenub', 3, 'The boss', 'Find Boss Grizzlenub, who is in charge, as he will mention.', { talk: 'n3' }),
@@ -55,7 +55,7 @@ export const STORY = [
   S('biron', 3, 'Blackiron tools', 'Forge a blackiron pickaxe for the peaks ahead.', { item: 'pick4', n: 1 }, { smithing: 16, mining: 16 }),
   S('hydra', 3, 'Old Mother Hydra', 'She sits in the sunken temple and does not move. She does not need to.', { kill: 'b3', n: 1 }, { combat: 17, vitality: 12 }),
   S('keg', 3, 'Goblin engineering', 'Boil hydra bile into a blasting keg. The goblins will be watching from quite far away.', { item: 'key3', n: 1 }, { alchemy: 16 }),
-  S('gate3', 3, 'Bang', 'Blow the rockslide apart and climb to the Anvil Peaks.', { gate: 3 }, { foraging: 15, woodcutting: 15, runecraft: 14 }),
+  S('gate3', 3, 'Bang', 'Blow the rockslide apart and climb to Anvil Peaks.', { gate: 3 }, { foraging: 15, woodcutting: 15, runecraft: 14 }),
 
   S('hearth4', 4, 'The hearth of Kharn Dural', 'Light the great hearth of the dwarves.', { hearth: 4 }),
   S('brunhild', 4, 'The Thane', 'Find Thane Brunhild Orebeard, who is polishing an axe at nobody in particular.', { talk: 'n4' }),
@@ -78,7 +78,7 @@ export const STORY = [
   S('stools', 5, 'Sunbrass tools', 'Forge a sunbrass pickaxe.', { item: 'pick6', n: 1 }, { smithing: 28, woodcutting: 27 }),
   S('sekhar', 5, 'Sekhar the Undying', 'The pharaoh sold his rest. Go into the tomb and give it back to him.', { kill: 'b5', n: 1 }, { combat: 29, vitality: 21 }),
   S('lamp', 5, 'The sunlamp', 'Carve a sunlamp from the pharaoh\'s disc.', { item: 'key5', n: 1 }, { runecraft: 29 }),
-  S('gate5', 5, 'The ice wall', 'Melt your way into the Frostmarch.', { gate: 5 }, { fishing: 26, mining: 27, thieving: 25, fletching: 25 }),
+  S('gate5', 5, 'The ice wall', 'Melt your way into Frostmarch Tundra.', { gate: 5 }, { fishing: 26, mining: 27, thieving: 25, fletching: 25 }),
 
   S('hearth6', 6, 'Warm lights', 'Light the hearth of Hjolmgard. Half the town comes to sit on it.', { hearth: 6 }),
   S('signy', 6, 'The Jarl', 'Find Jarl Signy Icebraid. Look up.', { talk: 'n6' }),

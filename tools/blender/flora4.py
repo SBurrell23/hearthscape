@@ -1,4 +1,4 @@
-"""The Anvil Peaks: maples on fire with autumn, heather, and things dwarves left running."""
+"""Anvil Peaks: maples on fire with autumn, heather, and things dwarves left running."""
 from wild import *
 BK = ('#4a3430', '#7a5a4a'); R, O, Y = ('#a8321e', '#f0703a'), ('#c86420', '#f8b04a'), ('#c89a24', '#f8e07a'); S1, S2 = '#6a6462', '#a8a09a'
 

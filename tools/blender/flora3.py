@@ -1,4 +1,4 @@
-"""The Drownmoor: willows, reeds, toadstools and things that used to be boats."""
+"""Drownmoor Bog: willows, reeds, toadstools and things that used to be boats."""
 from wild import *
 BK, M1, M2, M3 = ('#3a3222', '#6a5a3a'), '#4a5a1e', '#8a9a3a', '#c8c85a'
 
