@@ -1,4 +1,6 @@
 import { workshop } from './works.js'
+import { veil } from './veil.js'
+import { SPELL } from './strike.js'
 import * as THREE from 'three'
 import { spawn, partsOf, shared, sizeOf, has } from './assets.js'
 import { terrainChunk, waterChunk, waterLight, CHUNK, LOOK } from './terrain.js'
@@ -7,7 +9,7 @@ import * as W from '../sim/world.js'
 import { MOBS, NODES, GATHER, ITEMS, ZONES } from '../sim/data.js'
 import { SEEN, clock } from '../sim/game.js'
 const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), V2 = new THREE.Vector3(), SC = new THREE.Vector3()
-const C = (h) => new THREE.Color(h), CELL = 16, SPELL = ['', '#d8fff0', '#c0d0ff', '#b8f04a', '#f0b080', '#ffe06a', '#9af0ff', '#c88aff'], TIP = ['', '#5a5e70', '#d08a4a', '#c8ccd8', '#3a3e48', '#8a9ab0', '#ffd04a', '#b8e8ff']
+const C = (h) => new THREE.Color(h), CELL = 16, TIP = ['', '#5a5e70', '#d08a4a', '#c8ccd8', '#3a3e48', '#8a9ab0', '#ffd04a', '#b8e8ff']
 const turn = (o, want, k) => { o.rotation.y += Math.atan2(Math.sin(want - o.rotation.y), Math.cos(want - o.rotation.y)) * Math.min(1, k) }
 
 /** The magic in a portal: a turning well of light, a halo, a pool of light on the step, and motes drawn into it. */
@@ -86,7 +88,7 @@ export class View {
     this.npcs = W.npcs.map((n) => { const r = new Rig('np_' + n.id); r.root.position.set(n.x, W.height(n.x, n.z), n.z); r.root.rotation.y = n.dir; r.root.scale.setScalar(1.12); this.scene.add(r.root); return { n, r } })
     this.folk = W.walkers.map((n) => ({ n, x: n.x, z: n.z, tx: n.x, tz: n.z, wait: Math.random() * 6, r: null })); this.clerk = new Map(); this.shots = []
     this.stars = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: '#ffe04a', toneMapped: false })); m.position.set(Math.cos(i * 1.57) * 0.34, 0, Math.sin(i * 1.57) * 0.34); this.stars.add(m) } this.scene.add(this.stars)
-    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0; this.gate = portal(); this.scene.add(this.gate.g); this.works = workshop(this.scene)
+    this.warm = new THREE.PointLight('#ffa24a', 0, 13, 1.4); this.scene.add(this.warm); this.emberT = 0; this.gate = portal(); this.scene.add(this.gate.g); this.works = workshop(this.scene); this.veil = veil(); this.warp = 0; this.open = 1
     this.grave = spawn('grave'); this.scene.add(this.grave); this.grave.visible = false
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthTest: false })); this.ring.visible = false; this.ring.renderOrder = 5; this.scene.add(this.ring)
     this.click = this.ring.clone(); this.click.material = this.ring.material.clone(); this.scene.add(this.click); this.clickT = 9
@@ -110,7 +112,7 @@ export class View {
   frame(dt) {
     const G = this.game, p = G.p, T = performance.now() / 1000, A = G.act; shared.uTime.value = T
     const y = W.height(p.x, p.z); this.focus.lerp(V.set(p.x, y + 0.6, p.z), this.snap ? 1 : Math.min(1, dt * 7)); this.snap = false
-    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); const z = this.zoom, c = this.cam; Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld()
+    this.zoom += (this.zoomT - this.zoom) * Math.min(1, dt * 8); const z = this.zoom * this.warping(dt), c = this.cam; Object.assign(c, { left: -z * this.aspect, right: z * this.aspect, top: z, bottom: -z }); const D = 90, sh = this.shake > 0 ? (this.shake -= dt) * 0.8 : 0; c.position.set(this.focus.x + Math.sin(this.yaw) * Math.cos(this.pitch) * D, this.focus.y + Math.sin(this.pitch) * D, this.focus.z + Math.cos(this.yaw) * Math.cos(this.pitch) * D); c.lookAt(this.focus); c.position.x += (Math.random() - 0.5) * sh; c.position.y += (Math.random() - 0.5) * sh; c.updateProjectionMatrix(); c.updateMatrixWorld()
     this.stream(); if (this.dirty || Math.hypot(this.focus.x - this.bx, this.focus.z - this.bz) > 6 || this.bR < this.zoomT * Math.max(1.75, this.aspect * 1.08) + 8) this.rebuild()
     this.fog(dt); this.light(dt)
     // the pilot
@@ -138,7 +140,7 @@ export class View {
     this.telegraphs(dt); this.drift(dt)
     for (const f of this.fx) { f.t += dt; f.v.y -= 9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.scale.setScalar(Math.max(0.01, 1 - f.t / f.life)); if (f.t > f.life) f.m.removeFromParent() } this.fx = this.fx.filter((f) => f.t <= f.life)
     this.clickT += dt; this.click.visible = this.clickT < 0.45; this.click.scale.setScalar(1.3 - this.clickT * 2); this.click.material.opacity = 1 - this.clickT * 2.2
-    this.flight(dt); if (this.dawn) this.dawning(dt); this.renderer.render(this.scene, c)
+    this.flight(dt); if (this.dawn) this.dawning(dt); this.renderer.render(this.scene, c); this.veil.draw(this.renderer, T, this.aspect, this.warp, this.open < 1 ? Math.max(0.0001, this.open) ** 1.6 : 0)
   }
   ripple() { this.rg ??= new THREE.RingGeometry(0.42, 0.5, 20).rotateX(-Math.PI / 2); const m = new THREE.Mesh(this.rg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); m.position.y = 0.05; m.renderOrder = 2; return m }
   telegraphs() {
@@ -152,14 +154,22 @@ export class View {
     this.sun.color.copy(l.sun).lerp((this.moon ??= C('#8a9cff')), n * 0.8); this.sun.intensity = l.shine * (1 - 0.55 * n); this.hemi.color.copy(l.sky).lerp((this.nsky ??= C('#7a86dc')), n * 0.75); this.hemi.groundColor.copy(l.low); this.hemi.intensity = l.fill * (1 - 0.12 * n); this.lamp.intensity = 14 * n; waterLight(1 - 0.45 * n)
     const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()
   }
+  /** Stepping through a portal: it closes over the screen, holds while the new land is put in place, then opens. Returns how far to lean in. */
+  warping(dt) {
+    const A = this.game.act; if (A?.kind === 'beam') { const k = Math.max(0, Math.min(1, (A.t - A.secs + 0.5) / 0.46)); if (k > 0 && !this.warp) this.veil.tint(ZONES[A.to].color); this.warp = k * k * (3 - 2 * k); this.open = 1; this.held = 0 }
+    else if (this.held > 0) { this.warp = 1; this.held -= Math.min(dt, 0.04); this.open = 0 } else if (this.open < 1) { this.open = Math.min(1, this.open + Math.min(dt, 0.05) / 0.6); if (this.open >= 1) this.warp = 0 } else this.warp = Math.max(0, this.warp - dt * 5)
+    const on = this.warp > 0.05 && this.open < 0.45 || this.warp > 0.05 && A?.kind === 'beam'; if (on !== this.hid) { this.hid = on; document.body.classList.toggle('warp', on) }
+    return A?.kind === 'beam' ? 1 - 0.45 * this.warp : this.open < 1 ? 1.22 - 0.22 * this.open : 1
+  }
+  arrive() { this.warp = 1; this.open = 0; this.held = 0.16 }
   /** An arrow or a spell on its way to a creature. */
   shoot(id, style, tier) {
     const m = this.game.mobById.get(id), p = this.game.p; if (!m) return; const g = style === 'ranging' ? arrow(TIP[tier] || '#c8ccd8') : new THREE.Group(), col = SPELL[tier] || '#fff'
-    if (style === 'magic') { const M = (k, o) => new THREE.MeshBasicMaterial({ color: k, transparent: true, opacity: o, toneMapped: false, depthWrite: false }); this.og ??= new THREE.IcosahedronGeometry(0.16, 1); const a = new THREE.Mesh(this.og, M('#fff', 1)), b = new THREE.Mesh(this.og, M(col, 0.5)); b.scale.setScalar(1.9); g.add(a, b) }
-    const f = p.dir, from = new THREE.Vector3(p.x + Math.sin(f) * 0.6, W.height(p.x, p.z) + 1.25, p.z + Math.cos(f) * 0.6); g.position.copy(from); this.scene.add(g); this.shots.push({ g, from, m, t: 0, col: style === 'magic' ? col : null, h: MOBS[m.type].h * 0.55 })
+    if (style === 'magic') { const M = (k, o) => new THREE.MeshBasicMaterial({ color: k, transparent: true, opacity: o, toneMapped: false, depthWrite: false }); this.og ??= new THREE.IcosahedronGeometry(0.16, 1); const a = new THREE.Mesh(this.og, M('#fff', 1)), b = new THREE.Mesh(this.og, M(col, 0.5)); b.scale.setScalar(1.9); const c = new THREE.Mesh((this.tg ??= new THREE.ConeGeometry(0.17, 1.1, 7, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.55)), M(col, 0.4)); g.add(a, b, c) }
+    const f = p.dir, from = new THREE.Vector3(p.x + Math.sin(f) * 0.6, W.height(p.x, p.z) + 1.25, p.z + Math.cos(f) * 0.6); g.position.copy(from); this.scene.add(g); g.visible = style !== 'magic'; this.shots.push({ g, from, m, t: 0, wait: style === 'magic' ? 0.08 : 0, col: style === 'magic' ? col : null, h: MOBS[m.type].h * 0.55 })
   }
   flight(dt) {
-    for (const s of this.shots) { s.t += dt / 0.17; const k = Math.min(1, s.t); V.set(s.m.x, W.height(s.m.x, s.m.z) + s.h, s.m.z); s.g.lookAt(V); s.g.position.lerpVectors(s.from, V, k); if (s.col) { s.g.children[1].scale.setScalar(1.7 + Math.sin(s.t * 20) * 0.4); this.burst(s.g.position.x, s.g.position.y, s.g.position.z, s.col, 1, 0.8) } if (k >= 1) { s.g.removeFromParent(); s.done = true; if (s.col) this.burst(V.x, V.y, V.z, s.col, 10, 3) } }
+    for (const s of this.shots) { if (s.wait > 0) { s.wait -= dt; if (s.wait > 0) continue; s.g.visible = true; this.hero.tip(s.from) } s.t += dt / 0.17; const k = Math.min(1, s.t); V.set(s.m.x, W.height(s.m.x, s.m.z) + s.h, s.m.z); s.g.lookAt(V); s.g.position.lerpVectors(s.from, V, k); if (s.col) { s.g.children[1].scale.setScalar(1.7 + Math.sin(s.t * 20) * 0.4); this.burst(s.g.position.x, s.g.position.y, s.g.position.z, s.col, 1, 0.8) } if (k >= 1) { s.g.removeFromParent(); s.done = true; if (s.col) this.burst(V.x, V.y, V.z, s.col, 10, 3) } }
     this.shots = this.shots.filter((s) => !s.done)
   }
 

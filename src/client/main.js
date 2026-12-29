@@ -50,7 +50,7 @@ function events() {
     case 'item': A.fx('item'); ui.heroSplat(view, 2.2, `+${e.n} ${nameOf(e.id)}`, '#ffe9b0'); break
     case 'swing': A.fx({ wood: 'chop', ore: 'mine', gem: 'mine', flint: 'mine', fib: 'pick', crop: 'pick', herb: 'pick', ess: 'draw', folk: 'steal', stall: 'steal' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); break
     case 'spent': case 'grown': case 'box': view.dirty = true; break
-    case 'attack': view.hero.play('swing'); A.fx({ melee: 'swing', ranging: 'bow', magic: 'spell' }[e.style]); hitT = e.style === 'melee' ? 0 : 170; if (hitT) view.shoot(e.id, e.style, e.tier); break
+    case 'attack': view.hero.play('swing'); A.fx({ melee: 'swing', ranging: 'bow', magic: 'spell' }[e.style]); hitT = { melee: 80, magic: 250 }[e.style] ?? 170 /* when the blade, bolt or arrow gets there */; if (e.style !== 'melee') view.shoot(e.id, e.style, e.tier); break
     case 'hit': { const m = mob(e.id); if (!m) break; setTimeout(() => { ui.splat(view, m.x, top(m) + 0.3, m.z, e.n + (e.eff === 'weak' ? '!' : ''), e.eff === 'weak' ? '#ffd84a' : e.eff ? '#a8a8b4' : '#fff', 0, e.eff); A.fx(e.eff === 'resist' ? 'clank' : 'hit'); const q = view.mobs.get(m.id); if (q) q.r.flash = 0.25; view.burst(m.x, top(m) * 0.6 + W.height(m.x, m.z) * 0.4, m.z, e.eff === 'weak' ? '#ffd84a' : '#ff8a6a', e.eff === 'weak' ? 8 : 4) }, hitT); if (e.eff === 'resist') tip('resist' + MOBS[m.type].weak, `It barely feels that. ${MOBS[m.type].name}: try ${STYLES[MOBS[m.type].weak].weak}. Keys 1, 2 and 3 switch weapons, or pick one in the Gear window.`); break }
     case 'bite': view.mobs.get(e.id)?.r.play('bite'); break
     case 'hurt': if (e.n) { A.fx('hurt'); view.hero.flash = 0.25; $('#hurt').style.opacity = Math.min(0.75, 0.2 + e.n / game.maxHp); setTimeout(() => ($('#hurt').style.opacity = game.p.hp < game.maxHp * 0.3 ? 0.35 : 0), 160) } ui.heroSplat(view, 1.9, e.n ? '-' + e.n : 'dodge', e.n ? '#ff6a50' : '#a8d8ff'); if (p.hp < game.maxHp * 0.6) tip('eat', 'You are hurt. Press F to eat, and keep some roast fish on you.'); break
@@ -75,7 +75,7 @@ function events() {
     case 'lock': ui.close(); if (e.steal) { A.fx('ui'); tip('steal', 'Click or press Space as the hand crosses the gold. Miss, and you are caught. A pocket holds three picks, then its owner is wary for a while.'); break } tip('lock', 'Two notches to a lock. Press as the pick crosses the gold. Miss, and the trap goes off.'); break
     case 'notch': A.fx('mine'); break
     case 'jam': A.fx('caught'); view.shake = 0.35; break
-    case 'beamed': view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#ffd890', 22, 3); store(); break
+    case 'beamed': view.arrive(); view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#ffd890', 22, 3); store(); break
     case 'died': hold = null; view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You fell', e.lost ? 'The hearthfire pulled you home. Your materials are in a marked heap where you dropped them.' : 'The hearthfire pulled you home.', '#ff8a70'); store(); break
     case 'won': { const c = clock(game.time); game.time += (c.dark ? c.left : c.left + (DAWN - NIGHTFALL) * DAY) - 24 } A.song(null); A.fx('dawn'); $('#ui').classList.add('quiet'); playing = false; view.release(ending); break
   }

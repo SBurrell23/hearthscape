@@ -160,7 +160,7 @@ export class Game {
   store(id, n = 9999) { if (!this.atTown) return; const k = Math.min(n, this.inPack(id)); this.takePack(id, k); if (k) this.p.bank[id] = (this.p.bank[id] ?? 0) + k }
   fetch(id, n = 9999) { if (!this.atTown) return; const k = Math.min(n, this.p.bank[id] ?? 0), l = k - this.add(id, k, true); this.p.bank[id] -= l; if (this.p.bank[id] <= 0) delete this.p.bank[id] }
   storeAll() { for (const id of new Set(this.p.pack.map((s) => s.id))) if (!['food', 'potion', 'key', 'gear', 'ammunition'].includes(ITEMS[id].kind)) this.store(id) }
-  travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.4 }; this.emit('sound', { s: 'beam' }); return true }
+  travel(z) { if (!this.f.hearths[z] || !this.nearPortal) return false; this.stop(); this.act = { kind: 'beam', to: z, t: 0, secs: 1.1 }; this.emit('sound', { s: 'beam' }); return true }
   recall() { if (!this.f.home) { this.say('Light a hearth first: you can only return to a lit one.', 'bad'); return false } if (this.f.recall > 0) { this.say(`You can recall again in ${Math.ceil(this.f.recall)} seconds.`, 'bad'); return false } if (this.time - this.lastHurt < 5) { this.say('Not while you are being attacked.', 'bad'); return false } this.stop(); this.act = { kind: 'beam', to: this.f.home, t: 0, secs: 3, recall: true }; this.emit('sound', { s: 'beam' }); return true }
   get nearPortal() { for (let z = 1; z < 8; z++) if (this.f.hearths[z] && dist(W.towns[z].slots.portal, this.p) < 3) return z; return 0 }
   /** Untracks what is finished: a recipe once you have made it, a skill once there is nothing left to learn. */

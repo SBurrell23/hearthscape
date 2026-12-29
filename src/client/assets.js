@@ -61,7 +61,7 @@ const H = Object.fromEntries(Object.entries(M).map(([k, m]) => { const c = m.clo
 const isFlora = (n) => /^(t\d_|p\d_|wood\d$|fib\d|crop\d|herb\d|sprout\d)/.test(n), isTall = (n) => /^(l\d_|r\d_|c\d_|u\d_|gate|st_|stall|hall|smithy|inn|lodge|tower|shop|home|post|crown|camp_)/.test(n)
 
 export async function loadAssets(progress = () => {}) {
-  const base = `${import.meta.env.BASE_URL}models/`, loader = new GLTFLoader(), get = (f) => fetch(`${base}${f}?v=${__STAMPS__[f] ?? 0}`)
+  const base = `${import.meta.env.BASE_URL}models/`, loader = new GLTFLoader(), get = (f) => fetch(`${base}${f}?v=${(typeof __STAMPS__ === 'undefined' ? {} : __STAMPS__)[f] ?? 0}`)
   const names = await (await get('packs.json')).json(); let done = 0
   const cats = await Promise.all(names.map(async (n) => (await get(`${n}.json`)).json()))
   names.forEach((n, i) => (packs[n] = cats[i]))

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { spawn } from './assets.js'
+import { at, CUTS, CAST, SPELL, sweep, charge } from './strike.js'
 const THIGH = 0.4, SHIN = 0.36, LEG = THIGH + SHIN
 /** Hip and knee angles that put the ankle z ahead of the hip with the hip lowered by c. */
 const reach = (z, c) => { const y = LEG - c, D = Math.min(LEG - 0.002, Math.hypot(y, z)), a = Math.acos((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D)), b = Math.acos((SHIN * SHIN + D * D - THIGH * THIGH) / (2 * SHIN * D)); return [-Math.atan2(z, y) - a, a + b] }
@@ -15,13 +16,14 @@ export class Rig {
     this.body.traverse((m) => { if (m.isMesh) { if (!this.mats.has(m.material)) this.mats.set(m.material, this.copy(m.material)); m.material = this.mats.get(m.material) } }); this.flash = 0; this.k = new Set()
   }
   copy(m) { const c = m.clone(); c.name = m.name; return c }
-  play(name) { this.at[name] = performance.now() / 1000 }
+  play(name) { if (name === 'swing') this.cuts = this.since('swing') > 3 ? 1 : (this.cuts ?? 0) + 1; this.at[name] = performance.now() / 1000 }
   since(name) { return performance.now() / 1000 - (this.at[name] ?? -99) }
   /** Put an item model in the right hand (null empties it). A bow goes in the left, with an arrow for the right. */
   hold(id) {
-    if (this.heldId === id) return; this.heldId = id; this.held?.removeFromParent(); this.shaft?.removeFromParent(); this.held = this.shaft = null; if (!id || !this.j.foreR) return
+    if (this.heldId === id) return; this.heldId = id; this.held?.removeFromParent(); this.shaft?.removeFromParent(); this.held = this.shaft = this.glow = null; if (this.arc) this.arc.visible = false; this.blade = 0; if (!id || !this.j.foreR) return
     const o = spawn('i_' + id), bow = id.startsWith('bow'); this.upright = bow ? 'bow' : id.startsWith('staff') ? 'staff' : null
     o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|sword|sickle)/.test(id) ? -Math.PI / 2 : 0, 0) /* heads and edges face the way the arm swings */
+    if (id.startsWith('sword')) this.blade = new THREE.Box3().setFromObject(o.clone().rotateY(0)).getSize(V1).length() * 0.78; if (this.upright === 'staff') o.add((this.glow = charge(SPELL[+id.slice(5)] || '#ffffff')))
     this.j[bow ? 'foreL' : 'foreR'].add(o); this.held = o; this.grip = o.quaternion.clone(); this.wrist = 0; if (bow) { this.shaft = arrow('#d8c8a0'); o.add(this.shaft); this.cords = [0, 1].map(() => { const c = new THREE.Mesh((cordG ??= new THREE.CylinderGeometry(0.006, 0.006, 1, 4).translate(0, 0.5, 0)), (cordM ??= new THREE.MeshBasicMaterial({ color: '#f4ecd8' }))); o.add(c); return c }); const s = o.getObjectByName(o.name + '_string'); if (s) s.visible = false; const H = 0.42 + 0.03 * +id.slice(3), z = [3, 5, 7, 8].includes(+id.slice(3)) ? -0.05 : 0; this.nocks = [new THREE.Vector3(0, H, z), new THREE.Vector3(0, -H, z)] }
   }
   cloak(model) { if (this.cloakId === model) return; this.cloakId = model; this.cape?.removeFromParent(); this.cape = null; if (model && this.j.torso) { this.cape = spawn(model); this.j.torso.add(this.cape) } }
@@ -47,6 +49,13 @@ export class Rig {
     const qa = new THREE.Quaternion().setFromUnitVectors(V2.copy(f.position).normalize(), E1.normalize()), pa = a.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), base = top.getWorldQuaternion(new THREE.Quaternion()); a.quaternion.slerp(pa.multiply(qa), k); a.updateWorldMatrix(true, true)
     const qf = new THREE.Quaternion().setFromUnitVectors(DOWN, F), pf = a.getWorldQuaternion(base).invert(); f.quaternion.slerp(pf.multiply(qf), k)
   }
+  /** Points what is held along `dir`, its broad side towards `edge`, both in the figure's own space. */
+  point(dir, edge, k) {
+    const y = V1.copy(dir).normalize(), x = V2.copy(edge).addScaledVector(y, -edge.dot(y)).normalize(), z = V3.crossVectors(x, y); this.root.updateWorldMatrix(true, false); this.held.parent.updateWorldMatrix(true, false)
+    this.held.quaternion.slerp(this.held.parent.getWorldQuaternion(Q2).invert().multiply(this.root.getWorldQuaternion(Q)).multiply(Q.setFromRotationMatrix(MX.makeBasis(x, y, z))), k)
+  }
+  /** Where the head of the staff is, in the world. */
+  tip(v) { return this.held ? this.held.localToWorld(v.set(0, 0.8, 0)) : null }
   /** Strings the bow, straight or drawn back to the right hand, and lays the arrow from there across the grip. */
   string(pull, loaded) {
     const o = this.held; o.updateWorldMatrix(true, false); const p = V0.copy(this.nocks[0]).setY(0); if (pull > 0) { const h = this.j.foreR; h.updateWorldMatrix(true, false); p.lerp(o.worldToLocal(V1.set(0, -HAND, 0.03).applyMatrix4(h.matrixWorld)), pull) } else p.z -= 0.1 - Math.min(0.1, this.since('swing') * 0.5) + Math.sin(this.since('swing') * 90) * 0.03 * Math.max(0, 1 - this.since('swing') * 4)
@@ -57,7 +66,7 @@ export class Rig {
   update(dt, s) {
     const j = this.j, k = Math.min(1, dt * 14), T = performance.now() / 1000; this.walk += ((s.moving ? 1 : 0) - this.walk) * Math.min(1, dt * 10); const w = this.walk; this.phase += dt * (s.moving ? (s.speed ?? 1) * (this.cloth ? 12 : 10.5) : 2); const ph = this.phase, sw = Math.sin(ph) * w, idle = Math.sin(T * 1.8 + this.phase * 0) * (1 - w); this.k.clear()
     if (this.flash > 0) { this.flash -= dt; const v = Math.max(0, this.flash * 4); for (const m of this.mats.values()) if (m.emissive) { m.emissive.setRGB(1, 0.25, 0.2); m.emissiveIntensity = v } }
-    let hy = 0, bow = null
+    let hy = 0, bow = null, arms = null
     if (this.kind === 'human') {
       // every pose sets joint targets; the hips then drop just far enough to keep the lower foot on the ground
       const m = s.mode, t = s.t ?? 0, c = Math.cos(ph), i = 1 - w, br = Math.sin(T * 1.7), sway = Math.sin(T * 0.62) * i, turn = Math.max(-1, Math.min(1, s.turn ?? 0)), push = (s.moving ? 1 : 0) - w
@@ -92,6 +101,12 @@ export class Rig {
           side = 1; wide = 0.27; lL = lR = 0.02; kL = 0.1; kR = 0.12; lift0 = -0.028; ty = -1.22 + 0.1 * (1 - d); hip = [0, -1.12, 0]; tx = 0; tz = -0.05 * d + 0.03 * off; hY = 1.12; hx = 0.03; hz = 0; slide = -0.02 * d
           bow = { nock, d, off, L: V5.set(0.0 + hold, 1.33 - 0.1 * get + hold, 0.62 - 0.05 * get), R: off ? V6.set(-0.22, 1.36, -0.3) : V6.set(mix(-0.08, -0.3, get), mix(1.31 + hold, 0.95, get), mix(mix(0.42, 0.02, d), -0.12, get)) }; if (q < 0.1 && !off) bow.R.set(-0.16, 1.2, 0.3)
         }
+        else if (m === 'fight' && this.held && (this.blade || this.glow)) {
+          // a sword or a staff: one timeline runs from the wind-up, through the blow at 0, back to guard. Cuts take turns.
+          const a = this.since('swing'), x = a < 0.84 ? a : Math.max(-0.85, (t - 1) * 1.7), n = (this.cuts ?? 0) + (a < 0.84 ? 2 : 0), rows = this.glow ? CAST : CUTS[n % 3], r = at(rows, x, this.row ??= []), hop = Math.sin(T * 3.2) * 0.008 * (1 - seg(x, -0.5, -0.1) * (1 - seg(x, 0.5, 0.8))), gather = this.glow ? seg(x, -0.8, -0.1) * (x < 0 ? 1 : 0) : 0
+          fwd = r[14]; plant(0.27 - fwd, 0.25 + fwd, r[15] + hop); tx = r[12]; ty = r[13]; hip = [0, ty * 0.35, 0]; hY = -ty * 0.85; hx = -tx * 0.6; quick = x > -0.05 && x < 0.36 ? 2.6 : 1
+          arms = { x, rows, gather, R: V5.set(r[0], r[1] + hop, r[2] + fwd), L: V6.set(r[9] + Math.cos(T * 9) * 0.05 * gather, r[10] + hop + Math.sin(T * 9) * 0.05 * gather, r[11] + fwd), dir: V8.set(r[3], r[4], r[5]), edge: this.glow ? V9.set(1, 0, 0) : V9.set(r[6], r[7], r[8]).cross(V8), k: 1 - (x > -0.03 && x < 0.36 ? 0.12 : 0.74) ** (dt * 60) }
+        }
         else if (m === 'fight' && s.style === 'magic') { const a = this.since('swing'), c = a < 0.5 ? Math.sin(Math.min(1, a / 0.4) * Math.PI) : 0, ch = seg(t, 0.4, 0.9) * (1 - c); stance(0.3 + c * 0.2, 0.35); tx = 0.08 + c * 0.2 - ch * 0.1; ty = -0.25 + c * 0.5; hip = [0, ty * 0.3, 0]; aR = [-0.85 - ch * 1.0 - c * 0.75, 0, 0.1]; fR = -0.9 + ch * 0.4 + c * 0.8; aL = [-0.7 - ch * 0.6 - c * 0.5, 0, 0.35 * ch]; fL = -0.9 + c * 0.6; hY = -ty * 0.7; this.lean = c * 1.0 - ch * 0.25 }
         else if (m === 'fight') {
           // guard, cock the blade over the shoulder, cut down across the body, and come back to guard
@@ -117,11 +132,13 @@ export class Rig {
       this.set('hips', ...hip, k); this.set('legL', lL - hip[0], -hip[1] * (1 - side), wide - hip[2], k); this.set('legR', lR - hip[0], -hip[1] * (1 - side), -wide - hip[2], k); this.set('shinL', kL, 0, 0, k); this.set('shinR', kR, 0, 0, k)
       const sole = (l, n) => Math.max(-0.95, Math.min(0.6, -(l + n) * (s.moving ? mix(flat, 0.35, seg(n, 0.4, 1.1)) : 1))); this.set('footL', sole(lL, kL), 0, hip[2] - wide, k); this.set('footR', sole(lR, kR), 0, hip[2] + wide, k); if (this.cloth) this.drape(lL - hip[0], kL, lR - hip[0], kR, k)
       this.body.position.z += (fwd * this.size - this.body.position.z) * Math.min(1, k * quick)
-      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], Math.min(1, k * quick)); this.set('head', hx, hY, hz, soft); if (bow) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('L', bow.L, V7.set(0.5, -1, 0), Math.min(1, k * 1.5)); this.grab('R', bow.R, V7.set(-0.55, 0.12, -1), Math.min(1, k * 1.8)) } else { this.set('armL', ...aL, k); this.set('armR', ...aR, Math.min(1, k * quick)); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' || m === 'snare' ? Math.min(1, k * quick) : soft) }
-      if (this.held && !this.upright) { this.wrist += (wrist - this.wrist) * Math.min(1, k * quick); this.held.quaternion.setFromEuler(E.set(this.wrist, 0, 0)).multiply(this.grip) }
+      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], Math.min(1, k * quick)); this.set('head', hx, hY, hz, soft); if (bow) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('L', bow.L, V7.set(0.5, -1, 0), Math.min(1, k * 1.5)); this.grab('R', bow.R, V7.set(-0.55, 0.12, -1), Math.min(1, k * 1.8)) } else if (arms) { for (const n of ['armL', 'armR', 'foreL', 'foreR']) this.k.add(n); this.grab('R', arms.R, V7.set(-0.7, -0.6, -0.35), arms.k); this.point(arms.dir, arms.edge, arms.k); if (up2 > 0) { this.set('armL', ...aL, k); this.set('foreL', fL, 0, -0.07, k) } else this.grab('L', arms.L, V7.set(0.7, -0.6, -0.25), arms.k) } else { this.set('armL', ...aL, k); this.set('armR', ...aR, Math.min(1, k * quick)); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' || m === 'snare' ? Math.min(1, k * quick) : soft) }
+      if (this.blade || this.arc) { if (arms && this.blade) { if (!this.arc) this.root.add((this.arc = sweep())); this.arc.trace(arms.rows, arms.x, this.blade, this.size) } else if (this.arc) this.arc.visible = false }
+      if (this.glow) this.glow.set(arms?.gather ?? 0, arms && arms.x >= 0 ? arms.x : 9, T)
+      if (this.held && !this.upright && !arms) { this.wrist += (wrist - this.wrist) * Math.min(1, k * quick); this.held.quaternion.setFromEuler(E.set(this.wrist, 0, 0)).multiply(this.grip) }
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide * this.size - j.hips.position.x) * k
       // bows and staves stay upright whatever the arm is doing
-      if (this.held && this.upright) { this.root.updateMatrixWorld(true); this.held.parent.getWorldQuaternion(Q2).invert(); this.root.getWorldQuaternion(Q); const aim = m === 'fight' && !s.moving, tilt = this.upright === 'bow' ? (aim ? 0 : 0.35) : 0.1 + (this.lean ?? 0) + 0.12 * w; Q2.multiply(Q).multiply(Q.setFromEuler(E.set(tilt, 0, this.upright === 'bow' && !aim ? 0.5 : 0))); this.held.quaternion.slerp(Q2, Math.min(1, dt * 20)); if (this.shaft) this.string(bow && !bow.off && bow.nock > 0.6 ? seg(bow.nock, 0.6, 1) : 0, !!bow && !bow.off && bow.nock > 0.88) } this.lean = 0
+      if (this.held && this.upright && !arms) { this.root.updateMatrixWorld(true); this.held.parent.getWorldQuaternion(Q2).invert(); this.root.getWorldQuaternion(Q); const aim = m === 'fight' && !s.moving, tilt = this.upright === 'bow' ? (aim ? 0 : 0.35) : 0.1 + (this.lean ?? 0) + 0.12 * w; Q2.multiply(Q).multiply(Q.setFromEuler(E.set(tilt, 0, this.upright === 'bow' && !aim ? 0.5 : 0))); this.held.quaternion.slerp(Q2, Math.min(1, dt * 20)); if (this.shaft) this.string(bow && !bow.off && bow.nock > 0.6 ? seg(bow.nock, 0.6, 1) : 0, !!bow && !bow.off && bow.nock > 0.88) } this.lean = 0
       if (this.cape) { const f = 1 + 0.35 * w + Math.sin(T * 5 + ph) * 0.12 * w; this.cape.scale.z += (f - this.cape.scale.z) * k }
     } else {
       const b = this.since('bite'), lunge = b < 0.45 ? Math.sin((b / 0.45) * Math.PI) : 0, wind = s.wind ? 1 : 0
@@ -136,7 +153,7 @@ export class Rig {
   dispose() { this.root.removeFromParent(); for (const m of this.mats.values()) m.dispose() }
 }
 let shaftG, tipG, wood, iron, cordG, cordM
-const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), HAND = 0.29, V5 = new THREE.Vector3(), V6 = new THREE.Vector3(), V7 = new THREE.Vector3()
+const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), HAND = 0.29, V5 = new THREE.Vector3(), V6 = new THREE.Vector3(), V7 = new THREE.Vector3(), V8 = new THREE.Vector3(), V9 = new THREE.Vector3(), MX = new THREE.Matrix4()
 /** A single arrow lying along +Z, for bows and for the air. */
 export function arrow(tip = '#c8ccd8') {
   shaftG ??= new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4).rotateX(Math.PI / 2); tipG ??= new THREE.ConeGeometry(0.035, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.36); wood ??= new THREE.MeshBasicMaterial({ color: '#c8a878' }); iron ??= {}
