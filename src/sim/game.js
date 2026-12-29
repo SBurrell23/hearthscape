@@ -306,15 +306,17 @@ export class Game {
   die() {
     this.f.deaths++; const lost = this.p.pack.filter((s) => ['material', 'raw food', 'part', 'trade good'].includes(ITEMS[s.id].kind)); this.p.pack = this.p.pack.filter((s) => !lost.includes(s))
     if (lost.length) { const old = this.f.grave; this.f.grave = { x: this.p.x, z: this.p.z, items: old ? [...old.items, ...lost] : lost } }
-    this.emit('died', { lost: lost.length }); this.stop(); this.foe = null; for (const m of this.mobs) if (m.aggro) { m.aggro = false; m.home = true } this.marks = []
+    this.emit('died', { lost: lost.length }); this.stop(); this.foe = null; for (const m of this.mobs) if (!m.dead) this.settle(m); this.marks = []
     const c = this.f.home ? W.towns[this.f.home].slots.portal : { ...W.START, rot: 0 }; this.p.x = c.x + Math.sin(c.rot) * 1.3; this.p.z = c.z + Math.cos(c.rot) * 1.3; this.p.hp = this.maxHp; this.p.feed = Math.max(30, this.p.feed); this.lastHurt = -99; this.reveal(true)
   }
+  /** Back at its post, unhurt, the fight forgotten. */
+  settle(m) { Object.assign(m, { hp: m.max, x: m.hx, z: m.hz, tx: m.hx, tz: m.hz, aggro: false, home: false, wind: false, stuck: 0, calm: 0 }) }
   mobsStep(dt) {
     const p = this.p; let busy = !!this.rival || this.time < (this.peace ?? 0)
     for (const m of this.mobs) {
       const M = MOBS[m.type]
       if (m.dead) { if (this.time > m.dead) { Object.assign(m, { dead: 0, hp: m.max, x: m.hx, z: m.hz, aggro: false, home: false }); this.emit('spawn', { id: m.id }) } continue }
-      const d = dist(m, p); m.moving = false; if (d > 34 && !m.aggro) continue
+      const d = dist(m, p); m.moving = false; if (d > 34 && !m.aggro) { if (m.home || m.hp < m.max) this.settle(m); continue }
       if (!busy && !m.aggro && !m.home && M.sight && !(this.act?.kind === 'fight' && this.act.o !== m && dist(this.act.o, p) < 10) && d < M.sight && (M.boss ? this.f.step >= STORY.findIndex((s) => s.goal.kill === m.type) || d < 5 : this.lv('combat') < M.level + 9) && !this.f.won && !this.atTown) { busy = true; this.rouse(m) }
       const go = (x, z, v) => { const L = Math.hypot(x - m.x, z - m.z); if (L < 0.05) return true; const s = Math.min(L, v * dt), nx = m.x + ((x - m.x) / L) * s, nz = m.z + ((z - m.z) / L) * s; m.dir = Math.atan2(x - m.x, z - m.z); if (M.boss || !W.isBlocked(nx, nz)) { m.x = nx; m.z = nz } else if (!W.isBlocked(nx, m.z) && Math.abs(x - m.x) > 0.2) m.x = nx; else if (!W.isBlocked(m.x, nz) && Math.abs(z - m.z) > 0.2) m.z = nz; else { m.stuck += dt; return false } m.moving = true; return L <= s }
       if (m.home) { m.hp = Math.min(m.max, m.hp + m.max * dt * (M.boss ? 0.04 : 0.3)); m.stuck = Math.max(0, m.stuck); if (go(m.hx, m.hz, 4.5) || m.stuck > 2) { m.x = m.hx; m.z = m.hz; m.home = false; m.stuck = 0 } continue }
